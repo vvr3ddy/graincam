@@ -124,8 +124,12 @@
 		00000000000000000000000C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				DEVELOPMENT_TEAM = HG428DR3K7;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 006;
+				DEVELOPMENT_TEAM = 2U67RDSB36;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Grain - Film Camera";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Use the camera for the live viewfinder and photographs.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Attach your location to photographs when geotagging is enabled.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record sound with movies when movie audio is enabled.";
@@ -133,7 +137,8 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationLandscapeRight;
-				PRODUCT_BUNDLE_IDENTIFIER = studio.grain.camera;
+				MARKETING_VERSION = 1;
+				PRODUCT_BUNDLE_IDENTIFIER = me.vvr3ddy.graincam;
 				PRODUCT_NAME = Grain;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -142,8 +147,12 @@
 		00000000000000000000000D /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				DEVELOPMENT_TEAM = HG428DR3K7;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CURRENT_PROJECT_VERSION = 006;
+				DEVELOPMENT_TEAM = 2U67RDSB36;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Grain - Film Camera";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.photography";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Use the camera for the live viewfinder and photographs.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Attach your location to photographs when geotagging is enabled.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record sound with movies when movie audio is enabled.";
@@ -151,7 +160,8 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationLandscapeRight;
-				PRODUCT_BUNDLE_IDENTIFIER = studio.grain.camera;
+				MARKETING_VERSION = 1;
+				PRODUCT_BUNDLE_IDENTIFIER = me.vvr3ddy.graincam;
 				PRODUCT_NAME = Grain;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
