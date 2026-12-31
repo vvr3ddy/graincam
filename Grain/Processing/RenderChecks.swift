@@ -5,6 +5,19 @@
     /// Runs only when explicitly requested by the simulator test harness.
     enum RenderChecks {
         @MainActor static func run() async throws {
+            let exposure = Studio()
+            exposure.limits.iso = 50...800
+            exposure.limits.time = 0.001...1
+            exposure.readings.seconds = 0.01
+            exposure.readings.sensitivity = 200
+            exposure.setManualExposure(true, thirds: 3)
+            precondition(exposure.controls.manual && exposure.controls.time == 0.02 && exposure.controls.iso == 200)
+            exposure.setManualExposure(true, thirds: -3)
+            precondition(exposure.controls.time == 0.01)
+            exposure.setManualExposure(true, thirds: -30)
+            precondition(exposure.controls.time == 0.001)
+            exposure.setManualExposure(true, thirds: 60)
+            precondition(exposure.controls.time == 1)
             let suite = "grain.checks." + UUID().uuidString
             let defaults = UserDefaults(suiteName: suite)!
             defer { defaults.removePersistentDomain(forName: suite) }

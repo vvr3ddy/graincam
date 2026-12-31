@@ -19,7 +19,7 @@ A SwiftUI camera for iPhones running iOS 18 or later. Choose a look, adjust the 
 | Lens menu, presets and pinch | Switch camera input or adjust zoom. A crop symbol indicates digital cropping on fixed-range devices. |
 | Tap finder | Meter at the selected point, then drag the sun to adjust EV. Reset returns to zero. |
 | Double tap | Toggle supported joint AE/AF lock. AF-ON requests centre autofocus. AEL holds exposure separately. |
-| Shutter speed | Step in thirds of a stop. Tap the value to switch between automatic and manual exposure. |
+| Shutter speed | Slide left for faster or right for slower in thirds of a stop. The arrows move one step. Tap the value to switch between automatic and manual exposure. |
 | White centre button | Capture a still with the current grade. The left wheel control offers timer and three-shot options. |
 | Bottom of wheel | Open the latest photo. Long press for the Roll, including Movies. |
 | Lower-right red button | Start or stop a graded movie. Enable Movie audio in Settings to include microphone sound. |

@@ -50,7 +50,7 @@ import UIKit
         }
     }
     var histogram = false { didSet { refresh() } }
-    func setManualExposure(_ enabled: Bool, step: Double = 1) {
+    func setManualExposure(_ enabled: Bool, thirds: Int = 0) {
         guard let duration = limits.time, let iso = limits.iso else { return }
         var next = controls
         if enabled {
@@ -60,7 +60,7 @@ import UIKit
                 next.time = readings.seconds
                 next.iso = min(iso.upperBound, max(iso.lowerBound, readings.sensitivity))
             }
-            next.time = min(duration.upperBound, max(duration.lowerBound, next.time * step))
+            next.time = min(duration.upperBound, max(duration.lowerBound, next.time * exp2(Double(thirds) / 3)))
         }
         next.manual = enabled
         controls = next

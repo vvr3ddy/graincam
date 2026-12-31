@@ -353,20 +353,21 @@ private struct DeckKey: ButtonStyle {
 }
 private struct SpeedSelector: View {
     @State private var detent = 0
+    @GestureState private var dragStep: Int? = nil
     let studio: Studio
-    private func step(_ factor: Double) {
+    private func step(_ thirds: Int) {
+        guard thirds != 0, studio.limits.time != nil, !studio.controls.locked,
+            !studio.controls.holdExposure else { return }
         let previous = studio.controls.time
-        studio.setManualExposure(true, step: factor)
+        studio.setManualExposure(true, thirds: thirds)
         if previous != studio.controls.time { detent += 1 }
     }
     var body: some View {
         let time = studio.controls.time
-        let factor = pow(2.0, 1.0 / 3.0)
         VStack(spacing: 1) {
             Text("SHUTTER SPEED").font(.caption2).foregroundStyle(.secondary)
             HStack(spacing: 0) {
-                Icon("Faster", "chevron.left") { step(1 / factor) }
-                Spacer(minLength: 0)
+                Icon("Faster", "chevron.left") { step(-1) }
                 Button(
                     studio.controls.manual
                         ? Readings.duration(time)
@@ -374,10 +375,23 @@ private struct SpeedSelector: View {
                 ) {
                     studio.setManualExposure(!studio.controls.manual)
                 }.font(.title3.monospacedDigit())
-                Spacer(minLength: 0)
-                Icon("Slower", "chevron.right") { step(factor) }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .accessibilityHint("Slide left for faster or right for slower. Tap to toggle manual exposure.")
+                    .accessibilityAdjustableAction { step($0 == .increment ? 1 : -1) }
+                Icon("Slower", "chevron.right") { step(1) }
             }
-        }.cameraFeedback(trigger: detent)
+        }
+            .contentShape(Rectangle())
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 12).updating($dragStep) { drag, step, _ in
+                    step = Int(drag.translation.width / 16)
+                }
+            )
+            .onChange(of: dragStep) { previous, current in
+                // GestureState resets to nil on release or cancellation. Keep the chosen speed.
+                if let current { step(current - (previous ?? 0)) }
+            }
+            .cameraFeedback(trigger: detent)
             .disabled(studio.limits.time == nil || studio.controls.locked || studio.controls.holdExposure)
             .background(.black, in: RoundedRectangle(cornerRadius: 10))
     }
