@@ -11,6 +11,7 @@ struct Composition: View {
     @State private var interaction = 0
     @State private var point: CGPoint?
     @State private var beepPlayer: AVAudioPlayer?
+    @State private var beepReady = false
     @State private var angle = 0.0
     @State private var motion = CMMotionManager()
     static func sensorPoint(x: CGFloat, y: CGFloat, front: Bool, angle: CGFloat) -> CGPoint {
@@ -37,10 +38,11 @@ struct Composition: View {
         focusTick += 1
         interaction += 1
     }
-    // Short descending AF-confirm tick, generated in memory so no audio asset is needed.
-    // Follows the Haptics setting, like the focusTick sensory feedback.
+    // Short AF-confirm tick, generated in memory so no audio asset is needed.
+    // Deliberately independent of the Haptics setting and, via the playback
+    // session category below, audible even with the mute switch on.
     private func focusBeep() {
-        guard UserDefaults.standard.bool(forKey: "haptics") else { return }
+        guard !studio.recording else { return }
         let frames = 3087  // 0.07 s at 44.1 kHz
         var data = Data()
         func tag(_ value: String) { data.append(contentsOf: value.utf8) }
@@ -73,7 +75,19 @@ struct Composition: View {
         guard let player = try? AVAudioPlayer(data: data) else { return }
         player.volume = 0.7
         beepPlayer = player
-        player.play()
+        if beepReady {
+            player.play()
+        } else {
+            // Playback category ignores the mute switch. Activate asynchronously
+            // once: a first play() would otherwise synchronously activate the
+            // session on the main thread.
+            beepReady = true
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            DispatchQueue.global(qos: .userInitiated).async {
+                try? AVAudioSession.sharedInstance().setActive(true)
+                DispatchQueue.main.async { player.play() }
+            }
+        }
     }
     var body: some View {
         GeometryReader { geometry in
