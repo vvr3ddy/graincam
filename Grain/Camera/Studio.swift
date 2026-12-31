@@ -60,7 +60,8 @@ import UIKit
                 next.time = readings.seconds
                 next.iso = min(iso.upperBound, max(iso.lowerBound, readings.sensitivity))
             }
-            next.time = min(duration.upperBound, max(duration.lowerBound, next.time * exp2(Double(thirds) / 3)))
+            next.time = min(
+                duration.upperBound, max(duration.lowerBound, next.time * exp2(Double(thirds) / 3)))
         }
         next.manual = enabled
         controls = next
@@ -72,6 +73,16 @@ import UIKit
     func focus(_ point: CGPoint, focusOnly: Bool = false) {
         camera.queue.async { [camera, controls] in camera.apply(controls, point: point, focusOnly: focusOnly)
         }
+    }
+    /// Cycles AF-C -> AF-S -> MF (skipping MF where manual focus is unsupported),
+    /// starting manual focus from the current lens position to avoid a focus jump.
+    func cycleFocusMode() {
+        guard limits.canFocus, !controls.locked else { return }
+        var next = controls.focusMode.next
+        if next == .manual && !limits.manualFocus { next = .continuous }
+        if next == .manual && readings.focus > 0 { controls.focus = readings.focus }
+        controls.focusMode = next
+        if next != .manual { focus(.init(x: 0.5, y: 0.5), focusOnly: true) }
     }
     var controls = Controls() {
         didSet { camera.queue.async { [camera, controls] in camera.apply(controls) } }

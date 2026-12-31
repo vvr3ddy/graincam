@@ -29,6 +29,23 @@ struct Limits {
     // Distinct megapixel sizes supported by the current lens, ascending.
     var resolutions = [Int]()
 }
+enum AFMode {
+    case single, continuous, manual
+    var label: String {
+        switch self {
+        case .single: "AF-S"
+        case .continuous: "AF-C"
+        case .manual: "MF"
+        }
+    }
+    var next: AFMode {
+        switch self {
+        case .continuous: .single
+        case .single: .manual
+        case .manual: .continuous
+        }
+    }
+}
 struct Controls {
     var iso = 100.0
     var time = 1.0 / 125
@@ -36,7 +53,11 @@ struct Controls {
     var zoom = 1.0
     var manual = false
     var focus = 0.5
-    var manualFocus = false
+    var focusMode: AFMode = .continuous
+    var manualFocus: Bool {
+        get { focusMode == .manual }
+        set { focusMode = newValue ? .manual : .continuous }
+    }
     var locked = false
     var holdExposure = false
     var balanced = false
@@ -155,9 +176,12 @@ extension Camera {
             f.minExposureDuration.seconds, min(d.exposureDuration.seconds, f.maxExposureDuration.seconds))
         values.holdExposure = d.exposureMode == .locked && d.focusMode != .locked
         values.manual = d.exposureMode == .custom && l.iso != nil
-        values.manualFocus = d.focusMode == .locked && l.manualFocus
+        values.focusMode =
+            d.focusMode == .locked && l.manualFocus
+            ? .manual
+            : d.focusMode == .autoFocus ? .single : .continuous
         values.locked = d.focusMode == .locked && d.exposureMode == .locked && l.lock
-        if values.locked { values.manualFocus = false }
+        if values.locked { values.focusMode = .continuous }
         current = values
         let launchMode =
             initialMode ? Mode(rawValue: UserDefaults.standard.string(forKey: "mode") ?? "") : nil
@@ -191,14 +215,25 @@ extension Camera {
             if v.locked && !current.locked && d.isFocusModeSupported(.locked) {
                 d.focusMode = .locked
             } else if !v.locked {
-                if v.manualFocus && d.isLockingFocusWithCustomLensPositionSupported {
-                    if !current.manualFocus || current.focus != v.focus {
+                switch v.focusMode {
+                case .manual:
+                    if d.isLockingFocusWithCustomLensPositionSupported,
+                        current.focusMode != .manual || current.focus != v.focus
+                    {
                         d.setFocusModeLocked(lensPosition: Float(v.focus))
                     }
-                } else if d.isFocusModeSupported(.continuousAutoFocus)
-                    && (point != nil || current.manualFocus || current.locked)
-                {
-                    d.focusMode = .continuousAutoFocus
+                case .single:
+                    if d.isFocusModeSupported(.autoFocus),
+                        current.focusMode != .single || point != nil
+                    {
+                        d.focusMode = .autoFocus
+                    }
+                case .continuous:
+                    if d.isFocusModeSupported(.continuousAutoFocus),
+                        current.focusMode != .continuous || point != nil
+                    {
+                        d.focusMode = .continuousAutoFocus
+                    }
                 }
             }
             let hold = v.locked || v.holdExposure
@@ -283,9 +318,23 @@ struct ProPanel: View {
                     if let bias = l.bias, !v.manual, !v.holdExposure {
                         dial("EV", $studio.controls.bias, bias)
                     }
-                    if l.manualFocus {
-                        Toggle("Manual focus", isOn: $studio.controls.manualFocus)
-                        if v.manualFocus { dial("Focus", $studio.controls.focus, 0...1) }
+                    if l.canFocus {
+                        Picker(
+                            "Focus",
+                            selection: Binding(
+                                get: { studio.controls.focusMode },
+                                set: { mode in
+                                    if mode == .manual, studio.readings.focus > 0 {
+                                        studio.controls.focus = studio.readings.focus
+                                    }
+                                    studio.controls.focusMode = mode
+                                })
+                        ) {
+                            Text("AF-S").tag(AFMode.single)
+                            Text("AF-C").tag(AFMode.continuous)
+                            Text("MF").tag(AFMode.manual).disabled(!l.manualFocus)
+                        }.pickerStyle(.segmented)
+                        if v.focusMode == .manual { dial("Focus", $studio.controls.focus, 0...1) }
                     }
                 }
                 if l.balance {

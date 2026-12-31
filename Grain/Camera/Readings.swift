@@ -10,6 +10,7 @@ struct Readings: Equatable {
     var zoom = 1.0
     var seconds = 0.0
     var sensitivity = 0.0
+    var focus = 0.0
     init() {}
     init(_ device: AVCaptureDevice) {
         iso = String(format: "ISO %.0f", device.iso)
@@ -18,6 +19,7 @@ struct Readings: Equatable {
         zoom = device.videoZoomFactor
         seconds = device.exposureDuration.seconds
         sensitivity = Double(device.iso)
+        focus = Double(device.lensPosition)
         let horizontal = Double(device.activeFormat.videoFieldOfView)
         if horizontal > 0 && horizontal < 180 {
             focal = String(format: "≈%.0f mm", 18 * zoom / tan(horizontal * .pi / 360))

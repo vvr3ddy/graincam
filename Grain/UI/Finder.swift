@@ -237,10 +237,11 @@ private struct CameraDeck: View {
             VStack(spacing: 6) {
                 SpeedSelector(studio: studio).frame(height: 66)
                 HStack {
-                    Button("AF-ON") {
-                        studio.controls.manualFocus = false
-                        studio.focus(.init(x: 0.5, y: 0.5), focusOnly: true)
-                    }.disabled(!studio.limits.canFocus || studio.controls.locked)
+                    Button(studio.controls.focusMode.label) { studio.cycleFocusMode() }
+                        .foregroundStyle(studio.controls.focusMode == .manual ? Color.signal : .white)
+                        .accessibilityLabel("Focus mode: \(studio.controls.focusMode.label)")
+                        .accessibilityHint("Tap to cycle through AF-C, AF-S and MF.")
+                        .disabled(!studio.limits.canFocus || studio.controls.locked)
                     Button("AEL") { studio.controls.holdExposure.toggle() }
                         .foregroundStyle(studio.controls.holdExposure ? Color.signal : .white)
                         .disabled(
