@@ -155,7 +155,7 @@ private struct ExposureRail: View {
     var body: some View {
         VStack(spacing: 2) {
             let value = studio.controls.bias
-            Text(String(format: "%+.1f EV", value)).font(.caption2.monospacedDigit())
+            Text(String(format: "%+.1f EV", value)).font(.caption2.monospacedDigit()).foregroundStyle(.yellow)
             ZStack {
                 Capsule().fill(.white.opacity(0.65)).frame(width: 1, height: 80)
                 Image(systemName: "sun.max.fill").foregroundStyle(Color.signal)
@@ -183,7 +183,7 @@ private struct ExposureRail: View {
             Button("Reset") {
                 studio.controls.bias = 0
                 touched()
-            }.font(.caption).frame(height: 28)
+            }.font(.caption).frame(height: 28).foregroundStyle(.red)
         }.padding(4).background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 12))
             .fixedSize()
     }
