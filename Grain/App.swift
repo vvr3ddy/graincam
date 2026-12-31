@@ -4,10 +4,12 @@ enum Page: String, Identifiable {
     case gallery, profiles, settings
     var id: String { rawValue }
 }
+
 extension Color {
     static let brass = Color(red: 0.92, green: 0.73, blue: 0.45)
     static let charcoal = Color(white: 0.075)
 }
+
 struct Icon: View {
     let title: String
     let symbol: String
@@ -23,11 +25,13 @@ struct Icon: View {
         }.accessibilityLabel(title)
     }
 }
+
 @main struct GrainApp: App {
     var body: some Scene {
         WindowGroup { Finder().tint(.brass).preferredColorScheme(.dark) }
     }
 }
+
 struct Finder: View {
     @Environment(\.scenePhase) var phase
     @State var pro = false

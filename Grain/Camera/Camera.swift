@@ -4,7 +4,7 @@ import CoreImage
 
 @MainActor @Observable final class Studio {
     let camera = Camera()
-    var recipe = Recipe(profile: FilterProfile(id:"neutral",family:"Digital",name:"Neutral",values:[:])) {
+    var recipe = Recipe(profile: FilterProfile.builtins[0]) {
         didSet { camera.queue.async { [camera, recipe] in camera.update(recipe) } }
     }
     var limits = Limits()
