@@ -84,7 +84,7 @@ enum Engine {
             vector(p[.magentaH],p[.magentaS],p[.magentaL])
         ]
     }
-    static func render(_ source: CIImage, _ recipe: ColourGradeConfiguration, parameters: [CIVector]? = nil) -> CIImage {
+    static func render(_ source: CIImage, _ recipe: ColourGradeConfiguration, parameters: [CIVector]? = nil) -> CIImage? {
         var image = source.oriented([.up,.right,.down,.left][recipe.turns%4])
         let rect = recipe.bounds(image.extent.size).offsetBy(dx:image.extent.minX,dy:image.extent.minY)
         image = image.cropped(to: rect)
@@ -98,7 +98,7 @@ enum Engine {
         var arguments: [Any] = [input]
         arguments.append(contentsOf:parameters ?? uniforms(p))
         guard var out = kernel?.apply(extent:image.extent,arguments:arguments) else {
-            preconditionFailure("Missing grade function in default.metallib")
+            return nil
         }
         if p[.sharpness] > 0 { out = out.applyingFilter("CISharpenLuminance", parameters:["inputSharpness":p[.sharpness],"inputRadius":max(0.5,scale)]) }
         if p[.bloom] > 0 { out = out.clampedToExtent().applyingFilter("CIBloom", parameters:["inputRadius":scale*12,"inputIntensity":p[.bloom]]).cropped(to:rect) }

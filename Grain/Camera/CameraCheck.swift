@@ -19,7 +19,8 @@ enum CameraCheck {
             print("GRAIN_CAMERA_FAILED missing sample")
             return
         }
-        let still = sample(Engine.render(image,request.recipe))
+        guard let output = Engine.render(image,request.recipe) else { print("GRAIN_CAMERA_FAILED render"); return }
+        let still = sample(output)
         var difference = 0
         for i in still.indices where i % 4 != 3 {
             difference += abs(Int(still[i])-Int(preview[i]))

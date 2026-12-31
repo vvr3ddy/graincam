@@ -8,7 +8,8 @@ enum RenderChecks {
         let neutral = FilterProfile.builtins.first { $0.id == "Nikon/Neutral" }!
         let original = ColourGradeConfiguration(profile:neutral)
         let source = CIImage(color:CIColor(red:0.72,green:0.42,blue:0.27,colorSpace:Engine.space)!).cropped(to:CGRect(x:0,y:0,width:192,height:256))
-        func pixel(_ image: CIImage) -> [UInt8] {
+        func pixel(_ input: CIImage?) -> [UInt8] {
+            guard let image = input else { preconditionFailure("Missing kernel output") }
             var bytes = [UInt8](repeating:0,count:4)
             Engine.context.render(image,toBitmap:&bytes,rowBytes:4,bounds:CGRect(x:96,y:128,width:1,height:1),format:.RGBA8,colorSpace:Engine.space)
             return bytes

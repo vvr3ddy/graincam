@@ -79,6 +79,7 @@ actor PhotoLibrary {
     }
     func delete(_ shot: Shot) throws { try FileManager.default.removeItem(at:shot.folder) }
     func thumbnail(_ url: URL, pixels: Int) throws -> CGImage {
+        try Task.checkCancellation()
         guard let source = CGImageSourceCreateWithURL(url as CFURL,nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source,0,[
                 kCGImageSourceCreateThumbnailFromImageAlways:true,
@@ -97,7 +98,7 @@ actor PhotoLibrary {
             let blur = source.clampedToExtent().applyingGaussianBlur(sigma:source.extent.width/250)
             base = source.applyingFilter("CIBlendWithMask",parameters:[kCIInputMaskImageKey:aligned,kCIInputBackgroundImageKey:blur]).cropped(to:source.extent)
         }
-        let output = Engine.render(base,shot.edit)
+        guard let output = Engine.render(base,shot.edit) else { throw LibraryFailure.export }
         guard let bitmap = Engine.context.createCGImage(output,from:output.extent,format:.RGBA8,colorSpace:Engine.space) else { throw LibraryFailure.export }
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data,UTType.jpeg.identifier as CFString,1,nil) else { throw LibraryFailure.export }

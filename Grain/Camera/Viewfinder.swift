@@ -28,6 +28,7 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private var recipe: ColourGradeConfiguration?
     private var parameters: [CIVector]?
     private var tick = 0
+    private var renderFailed = false
     private var thumbnails = false
     private var diagnostics = false
     private var zebra = false
@@ -73,7 +74,18 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         let bounds = recipe.bounds(source.extent.size)
         let scale = min(target.width/bounds.width,target.height/bounds.height)
         let resized = source.transformed(by:.init(scaleX:scale,y:scale))
-        let rendered = Engine.render(resized,recipe,parameters:parameters)
+        guard let rendered = Engine.render(resized,recipe,parameters:parameters) else {
+            slots.signal()
+            if !renderFailed {
+                renderFailed = true
+                Task { @MainActor [weak owner] in
+                    owner?.ready = false
+                    owner?.error = "Unable to render this grade. Choose another look."
+                }
+            }
+            return
+        }
+        renderFailed = false
         var display = rendered
         if zebra || peaking {
             let edges = peaking ? resized.applyingFilter("CIEdges",parameters:["inputIntensity":3]) : resized

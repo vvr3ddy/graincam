@@ -4,7 +4,7 @@ import CoreImage
 private actor DraftRenderer {
     func render(_ source: CGImage, recipe: ColourGradeConfiguration) -> CGImage? {
         guard !Task.isCancelled else { return nil }
-        let image = Engine.render(CIImage(cgImage:source),recipe)
+        guard let image = Engine.render(CIImage(cgImage:source),recipe) else { return nil }
         return Engine.context.createCGImage(image,from:image.extent)
     }
 }

@@ -11,7 +11,7 @@ private actor SwatchRenderer {
             parameters = Engine.uniforms(profile)
             previous = profile
         }
-        let image = Engine.render(CIImage(cgImage: source), ColourGradeConfiguration(profile:profile), parameters:parameters)
+        guard let image = Engine.render(CIImage(cgImage: source), ColourGradeConfiguration(profile:profile), parameters:parameters) else { return nil }
         return Engine.context.createCGImage(image, from:image.extent)
     }
 }
