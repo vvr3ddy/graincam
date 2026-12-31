@@ -51,6 +51,7 @@ struct Viewer: View {
     @Environment(\.dismiss) var dismiss
     let studio: Studio
     let shot: Shot
+    @State private var editing = false
     @State private var original = false
     @State private var confirm = false
     @State private var details = ""
@@ -61,7 +62,7 @@ struct Viewer: View {
             PhotoImage(url:url,pixels:2560).scaledToFit().frame(maxHeight:.infinity)
             Text(shot.date.formatted())
             Text(details).monospacedDigit()
-            Text("Captured · " + shot.capture.profile.id)
+            Text("Captured · " + shot.capture.profile.family + " · " + shot.capture.profile.name)
             if let lat = shot.latitude, let lon = shot.longitude { Text(String(format:"%.5f, %.5f",lat,lon)) }
             HStack {
                 Icon("Favourite",shot.favourite ? "heart.fill":"heart") {
@@ -84,6 +85,8 @@ struct Viewer: View {
             }.padding(.horizontal)
         }.font(.caption).navigationTitle(original ? "Original":shot.edit.profile.family + " · " + shot.edit.profile.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { Button("Edit") { editing = true } }
+        .fullScreenCover(isPresented:$editing) { Editor(studio:studio,shot:shot) }
         .task { details = await PhotoLibrary.shared.details(shot) }
         .confirmationDialog("Delete local original and edits? Photos copies are kept.",isPresented:$confirm,titleVisibility:.visible) {
             Button("Delete from Roll",role:.destructive) {

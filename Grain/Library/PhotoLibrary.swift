@@ -61,6 +61,16 @@ actor PhotoLibrary {
     private func persist(_ shot: Shot) throws {
         try JSONEncoder().encode(shot).write(to:shot.manifest,options:.atomic)
     }
+    func commit(_ shot: Shot, recipe: Recipe) throws -> Shot {
+        var current = try read(shot.manifest)
+        guard current.revision == shot.revision else { throw LibraryFailure.conflict }
+        current.revision = UUID()
+        current.edit = recipe
+        try develop(current)
+        try persist(current)
+        try? FileManager.default.removeItem(at:shot.developed)
+        return current
+    }
     func favourite(_ shot: Shot) throws -> Shot {
         var current = try read(shot.manifest)
         current.favourite.toggle()
