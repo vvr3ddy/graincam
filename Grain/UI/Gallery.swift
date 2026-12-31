@@ -512,13 +512,12 @@ private struct PhotoInspector: View {
     }
 
     var body: some View {
-        let shape = UnevenRoundedRectangle(
-            topLeadingRadius: 20, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 20)
-        VStack(alignment: .leading, spacing: 12) {
+        GrainSheet {
+            VStack(alignment: .leading, spacing: 12) {
             // Grabber
             HStack {
                 Spacer()
-                Capsule().fill(.white.opacity(0.28)).frame(width: 34, height: 4)
+                GrainGrabber()
                 Spacer()
             }
             .padding(.top, -2)
@@ -610,13 +609,6 @@ private struct PhotoInspector: View {
                 .fixedSize()
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .padding(.bottom, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(white: 0.08), in: shape)
-        .overlay(alignment: .top) {
-            shape.stroke(.white.opacity(0.12), lineWidth: 0.5)
         }
     }
 

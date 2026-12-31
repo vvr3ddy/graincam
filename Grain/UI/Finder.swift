@@ -212,10 +212,10 @@ private struct FocusSlider: View {
                 .foregroundStyle(.white)
                 .frame(minWidth: 34, alignment: .trailing)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 44)
+        .padding(.horizontal, GrainTheme.inset)
+        .frame(height: GrainTheme.tapTarget)
         .frame(maxWidth: 420)
-        .background(.black.opacity(0.68), in: Capsule())
+        .background(GrainTheme.hud, in: Capsule())
         .contentShape(Capsule())
     }
 }
@@ -613,25 +613,19 @@ private struct CameraDrawer<Content: View>: View {
         let compact: CGFloat = panel == .settings ? 320 : panel == .grading ? 210 : 228
         let limit = max(120, min(available, 540))
         let height = min(limit, expanded ? (panel == .grading ? 316 : limit) : compact)
-        let shape = UnevenRoundedRectangle(
-            topLeadingRadius: 18, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 18)
         VStack(spacing: 0) {
             ZStack {
                 Button {
                     expanded.toggle()
                 } label: {
-                    Capsule().fill(.white.opacity(0.28)).frame(width: 34, height: 4)
+                    GrainGrabber()
                         .frame(maxWidth: .infinity).frame(height: 28).contentShape(Rectangle())
                 }
                 .accessibilityLabel(expanded ? "Collapse panel" : "Expand panel")
                 HStack {
                     Spacer()
                     Button(action: dismiss) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.75))
-                            .frame(width: 24, height: 24)
-                            .background(.white.opacity(0.10), in: Circle())
+                        GrainCircleIcon(systemName: "xmark", size: 24, tint: GrainTheme.textSecondary)
                     }
                     .accessibilityLabel("Close panel")
                     .padding(.trailing, 10)
@@ -654,11 +648,11 @@ private struct CameraDrawer<Content: View>: View {
             }
         }
         .frame(height: height, alignment: .top)
-        .background(Color(white: 0.08), in: shape)
+        .background(GrainTheme.sheet, in: GrainTheme.sheetShape)
         .overlay(alignment: .top) {
-            shape.stroke(.white.opacity(0.12), lineWidth: 0.5)
+            GrainTheme.sheetShape.stroke(GrainTheme.hairline, lineWidth: 0.5)
         }
-        .clipShape(shape)
+        .clipShape(GrainTheme.sheetShape)
         .offset(y: max(0, drag))
         .animation(.snappy(duration: 0.24), value: expanded)
         .accessibilityAction(.escape, dismiss)

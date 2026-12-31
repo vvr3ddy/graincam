@@ -50,14 +50,14 @@ struct Editor: View {
                             }
                         }
                     }.padding(.horizontal)
-                    dial("Crop", $draft.crop, 1...4).padding(.horizontal)
+                    GrainDial("Crop", $draft.crop, 1...4).padding(.horizontal)
                     ProfileStrip(store: studio.profiles, source: sample, recipe: $draft)
                     Picker("Adjustment", selection: $parameter) {
                         ForEach(Parameter.allCases, id: \.self) { key in
                             Text(key.rawValue.capitalized).tag(key)
                         }
                     }
-                    dial(
+                    GrainDial(
                         parameter.rawValue.capitalized,
                         Binding(get: { draft.profile[parameter] }, set: { draft.profile[parameter] = $0 }),
                         parameter.range

@@ -70,17 +70,8 @@ struct ProfileStrip: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(store.groups, id: \.self) { family in
-                                let active = group == family
-                                Button {
+                                GrainChip(title: family, active: group == family) {
                                     group = family
-                                } label: {
-                                    Text(family)
-                                        .font(.caption.weight(active ? .semibold : .medium))
-                                        .foregroundStyle(active ? .black : .white.opacity(0.7))
-                                        .padding(.horizontal, 10)
-                                        .frame(height: 28)
-                                        .background(
-                                            active ? Color.white : .white.opacity(0.07), in: Capsule())
                                 }
                                 .id(family)
                             }
@@ -134,11 +125,7 @@ struct ProfileStrip: View {
                         }
                     }
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .frame(width: 28, height: 28)
-                        .background(.white.opacity(0.08), in: Circle())
+                    GrainCircleIcon(systemName: "ellipsis")
                 }
                 .accessibilityLabel("Profile options")
             }
@@ -217,7 +204,7 @@ private struct ProfileForm: View {
                 Form {
                     TextField("Profile name", text: $profile.name)
                     ForEach(Parameter.allCases, id: \.self) { key in
-                        dial(
+                        GrainDial(
                             key.rawValue.capitalized,
                             Binding(get: { profile[key] }, set: { profile[key] = $0 }), key.range
                         ).font(.caption)

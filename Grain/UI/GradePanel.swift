@@ -104,18 +104,9 @@ struct GradePanel: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             ForEach(SectionName.allCases.filter { $0 != .looks }, id: \.self) { tab in
-                                let selected = section == tab
-                                Button {
+                                GrainChip(title: tab.rawValue, active: section == tab) {
                                     channel = 0
                                     section = tab
-                                } label: {
-                                    Text(tab.rawValue)
-                                        .font(.caption.weight(selected ? .semibold : .medium))
-                                        .foregroundStyle(selected ? .black : .white.opacity(0.72))
-                                        .padding(.horizontal, 10)
-                                        .frame(height: 28)
-                                        .background(
-                                            selected ? Color.white : .white.opacity(0.07), in: Capsule())
                                 }
                             }
                         }
@@ -126,16 +117,12 @@ struct GradePanel: View {
                         studio.recipe.profile = profile
                     }
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.72))
+                    .foregroundStyle(GrainTheme.textSecondary)
                     Button {
                         name = studio.recipe.profile.name
                         naming = true
                     } label: {
-                        Image(systemName: "bookmark")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.85))
-                            .frame(width: 28, height: 28)
-                            .background(.white.opacity(0.08), in: Circle())
+                        GrainCircleIcon(systemName: "bookmark", tint: GrainTheme.textPrimary)
                     }
                     .accessibilityLabel("Save recipe")
                 }
@@ -184,14 +171,14 @@ struct GradePanel: View {
                                             section == .hsl
                                             ? ["Hue", "Saturation", "Lightness"][index]
                                             : key.title
-                                        dial(title, binding(key), key.range)
+                                        GrainDial(title, binding(key), key.range)
                                     }
                                 }
                             }
                         }.frame(minHeight: 104)
                     }
                     Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5)
-                    dial(
+                    GrainDial(
                         "Intensity", $studio.recipe.strength, 0...1,
                         display: studio.recipe.strength.formatted(.percent.precision(.fractionLength(0))))
                 }
@@ -304,8 +291,8 @@ private struct WheelPad: View {
                         y = dy / length
                     })
             VStack {
-                dial("X", $x, -1...1)
-                dial("Y", $y, -1...1)
+                GrainDial("X", $x, -1...1)
+                GrainDial("Y", $y, -1...1)
             }
         }
     }

@@ -31,7 +31,7 @@ struct Preferences: View {
                     Picker("Profile", selection: $profile) {
                         ForEach(studio.profiles.all) { p in Text(p.family + " · " + p.name).tag(p.id) }
                     }
-                    dial("Intensity", $strength, 0...1).font(.caption)
+                    GrainDial("Intensity", $strength, 0...1).font(.caption)
                     Picker("Aspect", selection: $aspect) {
                         ForEach([0.0, 1, 1.5, 16.0 / 9], id: \.self) { value in
                             Text(aspectName(value)).tag(value)
