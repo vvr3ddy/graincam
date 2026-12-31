@@ -287,85 +287,145 @@ extension Camera {
 }
 struct ProPanel: View {
     @Bindable var studio: Studio
+    private func chip(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(active ? .black : .white.opacity(0.82))
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(active ? Color.signal : .white.opacity(0.09), in: Capsule())
+        }
+    }
+    private func readout(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label)
+                .font(.system(size: 9, weight: .semibold))
+                .tracking(0.5)
+                .foregroundStyle(.white.opacity(0.45))
+            Text(value.isEmpty ? "—" : value)
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.white)
+                .lineLimit(1)
+        }
+    }
     var body: some View {
         let l = studio.limits
         let v = studio.controls
         ScrollView {
-            VStack(spacing: 10) {
-                Text(
-                    [studio.readings.iso, studio.readings.shutter, studio.readings.bias].joined(
-                        separator: "   ")
-                ).monospacedDigit()
-                HStack {
-                    Histogram(bins: studio.bins).frame(height: 36)
-                    if Engine.guides != nil {
-                        Toggle("Zebra", isOn: $studio.zebra)
-                        Toggle("Peaking", isOn: $studio.peaking)
+            VStack(alignment: .leading, spacing: 10) {
+                // Live exposure meter bar + compact histogram
+                HStack(spacing: 14) {
+                    readout("ISO", studio.readings.iso.replacingOccurrences(of: "ISO ", with: ""))
+                    readout("SHUTTER", studio.readings.shutter)
+                    readout("EV", studio.readings.bias)
+                    if !studio.readings.balance.isEmpty {
+                        readout("WB", studio.readings.balance)
                     }
+                    Spacer(minLength: 8)
+                    Histogram(bins: studio.bins)
+                        .frame(width: 92, height: 28)
+                        .padding(4)
+                        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
                 }
-                if l.lock && !v.manual && !v.manualFocus && !v.holdExposure {
-                    Toggle("AE / AF lock", isOn: $studio.controls.locked)
-                }
-                if !v.locked {
-                    if let iso = l.iso, let time = l.time, !v.holdExposure {
-                        Toggle(
-                            "Manual exposure",
-                            isOn: Binding(
-                                get: { studio.controls.manual }, set: { studio.setManualExposure($0) }))
-                        if v.manual {
-                            dial("ISO", $studio.controls.iso, iso)
-                            dial(
-                                "Seconds",
-                                Binding(get: { log2(v.time) }, set: { studio.controls.time = exp2($0) }),
-                                log2(time.lowerBound)...log2(time.upperBound),
-                                display: String(format: "%.5f", v.time))
+
+                Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5)
+
+                // Quick mode/assist pills (replaces cluttered stacked switches)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        if l.iso != nil && l.time != nil && !v.holdExposure && !v.locked {
+                            chip("Manual", active: v.manual) {
+                                studio.setManualExposure(!v.manual)
+                            }
+                        }
+                        if l.balance && !v.locked {
+                            chip("Manual WB", active: v.balanced) {
+                                studio.controls.balanced.toggle()
+                            }
+                        }
+                        if l.lock && !v.manual && !v.manualFocus && !v.holdExposure {
+                            chip("AE/AF Lock", active: v.locked) {
+                                studio.controls.locked.toggle()
+                            }
+                        }
+                        if Engine.guides != nil {
+                            chip("Zebra", active: studio.zebra) { studio.zebra.toggle() }
+                            chip("Peaking", active: studio.peaking) { studio.peaking.toggle() }
                         }
                     }
-                    if let bias = l.bias, !v.manual, !v.holdExposure {
-                        dial("EV", $studio.controls.bias, bias)
+                }
+
+                if !v.locked {
+                    if let iso = l.iso, let time = l.time, v.manual, !v.holdExposure {
+                        dial("ISO", $studio.controls.iso, iso, display: String(format: "%.0f", v.iso))
+                        dial(
+                            "Shutter",
+                            Binding(get: { log2(v.time) }, set: { studio.controls.time = exp2($0) }),
+                            log2(time.lowerBound)...log2(time.upperBound),
+                            display: Readings.duration(v.time))
+                    } else if let bias = l.bias, !v.manual, !v.holdExposure {
+                        dial("EV", $studio.controls.bias, bias, display: String(format: "%+.1f EV", v.bias))
                     }
                     if l.canFocus {
-                        Picker(
-                            "Focus",
-                            selection: Binding(
-                                get: { studio.controls.focusMode },
-                                set: { mode in
-                                    if mode == .manual, studio.readings.focus > 0 {
-                                        studio.controls.focus = studio.readings.focus
-                                    }
-                                    studio.controls.focusMode = mode
-                                })
-                        ) {
-                            Text("AF-S").tag(AFMode.single).disabled(!l.singleFocus)
-                            Text("AF-C").tag(AFMode.continuous)
-                            Text("MF").tag(AFMode.manual).disabled(!l.manualFocus)
-                        }.pickerStyle(.segmented)
-                        if v.focusMode == .manual { dial("Focus", $studio.controls.focus, 0...1) }
+                        HStack(spacing: 8) {
+                            Text("Focus")
+                                .font(.caption)
+                                .foregroundStyle(.white.opacity(0.65))
+                                .frame(width: 64, alignment: .leading)
+                            Picker(
+                                "Focus",
+                                selection: Binding(
+                                    get: { studio.controls.focusMode },
+                                    set: { mode in
+                                        if mode == .manual, studio.readings.focus > 0 {
+                                            studio.controls.focus = studio.readings.focus
+                                        }
+                                        studio.controls.focusMode = mode
+                                    })
+                            ) {
+                                Text("AF-S").tag(AFMode.single).disabled(!l.singleFocus)
+                                Text("AF-C").tag(AFMode.continuous)
+                                Text("MF").tag(AFMode.manual).disabled(!l.manualFocus)
+                            }.pickerStyle(.segmented)
+                        }
+                        if v.focusMode == .manual {
+                            dial("Position", $studio.controls.focus, 0...1)
+                        }
                     }
                 }
-                if l.balance {
-                    Toggle("Manual white balance", isOn: $studio.controls.balanced)
-                    if v.balanced {
-                        dial("K", $studio.controls.kelvin, 2500...9000)
-                        dial("Tint", $studio.controls.tint, -100...100)
-                    }
+                if l.balance && v.balanced {
+                    dial("Temp", $studio.controls.kelvin, 2500...9000, display: String(format: "%.0f K", v.kelvin))
+                    dial("Tint", $studio.controls.tint, -100...100, display: String(format: "%+.0f", v.tint))
                 }
                 if l.adjustmentRange.upperBound > l.adjustmentRange.lowerBound {
                     dial(
-                        l.usesCrop ? "Crop zoom" : "Zoom",
-                        Binding(get: { studio.zoom }, set: { studio.zoom = $0 }), l.adjustmentRange)
+                        l.usesCrop ? "Crop" : "Zoom",
+                        Binding(get: { studio.zoom }, set: { studio.zoom = $0 }),
+                        l.adjustmentRange,
+                        display: l.label(studio.zoom))
                 }
-            }.padding()
-        }.font(.caption)
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 4)
+            .padding(.bottom, 12)
+        }
+        .font(.caption)
+        .tint(Color.signal)
     }
 }
 func dial(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, display: String? = nil)
     -> some View
 {
-    HStack {
-        Text(title).frame(width: 72, alignment: .leading)
+    HStack(spacing: 8) {
+        Text(title)
+            .foregroundStyle(.white.opacity(0.68))
+            .frame(width: 64, alignment: .leading)
         Slider(value: value, in: range).accessibilityLabel(title)
-        Text(display ?? String(format: "%.2f", value.wrappedValue)).monospacedDigit().frame(minWidth: 58)
+        Text(display ?? String(format: "%.2f", value.wrappedValue))
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .frame(minWidth: 54, alignment: .trailing)
     }
 }
 struct Histogram: View {

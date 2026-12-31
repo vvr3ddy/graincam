@@ -610,36 +610,57 @@ private struct CameraDrawer<Content: View>: View {
     @State private var expanded = false
     @GestureState private var drag = 0.0
     var body: some View {
-        let compact: CGFloat = panel == .settings ? 310 : panel == .grading ? 196 : 204
+        let compact: CGFloat = panel == .settings ? 320 : panel == .grading ? 210 : 228
         let limit = max(120, min(available, 540))
-        let height = min(limit, expanded ? (panel == .grading ? 294 : limit) : compact)
+        let height = min(limit, expanded ? (panel == .grading ? 316 : limit) : compact)
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: 18, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 18)
         VStack(spacing: 0) {
-            Button {
-                if expanded { dismiss() } else { expanded = true }
-            } label: {
-                Capsule().fill(.secondary).frame(width: 36, height: 5)
-                    .frame(maxWidth: .infinity).frame(height: 26).contentShape(Rectangle())
-            }.accessibilityLabel(expanded ? "Close panel" : "Expand panel")
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 8).updating($drag) { value, state, _ in
-                        state = value.translation.height
-                    }.onEnded { value in
-                        if value.predictedEndTranslation.height > 65 {
-                            dismiss()
-                        } else if value.translation.height < -15 {
-                            expanded = true
-                        }
-                    })
+            ZStack {
+                Button {
+                    expanded.toggle()
+                } label: {
+                    Capsule().fill(.white.opacity(0.28)).frame(width: 34, height: 4)
+                        .frame(maxWidth: .infinity).frame(height: 28).contentShape(Rectangle())
+                }
+                .accessibilityLabel(expanded ? "Collapse panel" : "Expand panel")
+                HStack {
+                    Spacer()
+                    Button(action: dismiss) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.75))
+                            .frame(width: 24, height: 24)
+                            .background(.white.opacity(0.10), in: Circle())
+                    }
+                    .accessibilityLabel("Close panel")
+                    .padding(.trailing, 10)
+                }
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 8).updating($drag) { value, state, _ in
+                    state = value.translation.height
+                }.onEnded { value in
+                    if value.predictedEndTranslation.height > 65 {
+                        dismiss()
+                    } else if value.translation.height < -15 {
+                        expanded = true
+                    }
+                })
             if panel == .grading {
                 ScrollView { content() }.scrollBounceBehavior(.basedOnSize)
             } else {
                 content()
             }
-        }.frame(height: height, alignment: .top)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
-            .clipShape(RoundedRectangle(cornerRadius: 22))
-            .offset(y: max(0, drag))
-            .animation(.snappy, value: expanded)
-            .accessibilityAction(.escape, dismiss)
+        }
+        .frame(height: height, alignment: .top)
+        .background(Color(white: 0.08), in: shape)
+        .overlay(alignment: .top) {
+            shape.stroke(.white.opacity(0.12), lineWidth: 0.5)
+        }
+        .clipShape(shape)
+        .offset(y: max(0, drag))
+        .animation(.snappy(duration: 0.24), value: expanded)
+        .accessibilityAction(.escape, dismiss)
     }
 }

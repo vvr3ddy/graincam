@@ -29,6 +29,7 @@ struct PhotoImage: View {
     }
 }
 struct Gallery: View {
+    @Environment(\.dismiss) private var dismiss
     let studio: Studio
     @State private var favourites = false
     @State private var deleting: Shot?
@@ -65,16 +66,9 @@ struct Gallery: View {
                         Section {
                             ForEach(shots) { shot in
                                 NavigationLink(value: shot.id) {
-                                    Color.black.aspectRatio(1, contentMode: .fit).overlay {
-                                        PhotoImage(url: shot.developed, pixels: 640).scaledToFill()
-                                    }.clipped().overlay(alignment: .bottomLeading) {
-                                        if shot.favourite {
-                                            Image(systemName: "heart.fill").font(.caption2)
-                                                .padding(5).background(.black.opacity(0.45), in: Circle())
-                                                .padding(6)
-                                        }
-                                    }
-                                }.accessibilityLabel(
+                                    GalleryTile(shot: shot)
+                                }
+                                .accessibilityLabel(
                                     shot.date.formatted()
                                         + (shot.favourite ? ", favourite" : "")
                                 )
@@ -97,14 +91,12 @@ struct Gallery: View {
                                 }
                             }
                         } header: {
-                            Text(dayLabel(day)).font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 8).padding(.vertical, 7)
-                                .background(Color(.systemBackground))
+                            GalleryHeader(title: dayLabel(day), count: shots.count)
                         }
                     }
                 }
-            }.overlay {
+            }.background(Color.black)
+                .overlay {
                 if studio.shots.isEmpty {
                     ContentUnavailableView(
                         "No photographs", systemImage: "camera",
@@ -114,22 +106,36 @@ struct Gallery: View {
                         "No favourites", systemImage: "heart",
                         description: Text("Tap the heart on a photo to keep it here."))
                 }
-            }.navigationTitle("Roll").toolbar {
-                if !studio.movies.isEmpty { NavigationLink("Movies") { MovieList(studio: studio) } }
-                Button {
-                    withAnimation { favourites.toggle() }
-                } label: {
-                    Label(
-                        "Favourites", systemImage: favourites ? "heart.fill" : "heart")
-                }.accessibilityAddTraits(favourites ? .isSelected : [])
-            }.toolbar {
+            }.navigationTitle("Roll")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Label("Camera", systemImage: "camera")
+                                .labelStyle(.titleAndIcon)
+                        }
+                        .accessibilityLabel("Back to camera")
+                    }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        if !studio.movies.isEmpty { NavigationLink("Movies") { MovieList(studio: studio) } }
+                        Button {
+                            withAnimation { favourites.toggle() }
+                        } label: {
+                            Label(
+                                "Favourites", systemImage: favourites ? "heart.fill" : "heart")
+                                .foregroundStyle(favourites ? Color.signal : .white)
+                        }.accessibilityAddTraits(favourites ? .isSelected : [])
+                    }
+                }.toolbar {
                 ToolbarItem(placement: .bottomBar) {
                     if !visible.isEmpty {
                         Text(
                             visible.count == 1
                                 ? "1 \(favourites ? "favourite" : "photo")"
                                 : "\(visible.count) \(favourites ? "favourites" : "photos")"
-                        ).font(.caption).foregroundStyle(.secondary)
+                        ).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }
                 }
             }.navigationDestination(for: UUID.self) { id in
@@ -159,8 +165,53 @@ struct Gallery: View {
                 Text(message ?? "")
             }
         }
+        .preferredColorScheme(.dark)
+        .tint(.white)
     }
 }
+private struct GalleryTile: View {
+    let shot: Shot
+    var body: some View {
+        Color.black.aspectRatio(1, contentMode: .fit)
+            .overlay {
+                PhotoImage(url: shot.developed, pixels: 640).scaledToFill()
+            }
+            .clipped()
+            .overlay(alignment: .bottomLeading) {
+                if shot.favourite {
+                    Image(systemName: "heart.fill")
+                        .font(.caption2)
+                        .foregroundStyle(Color.signal)
+                        .padding(5)
+                        .background(.black.opacity(0.55), in: Circle())
+                        .padding(6)
+                }
+            }
+    }
+}
+
+private struct GalleryHeader: View {
+    let title: String
+    let count: Int
+    var body: some View {
+        HStack {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+            Spacer()
+            Text(count == 1 ? "1 photo" : "\(count) photos")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.white.opacity(0.55))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.black.opacity(0.92))
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5)
+        }
+    }
+}
+
 struct Viewer: View {
     @Environment(\.dismiss) var dismiss
     let studio: Studio
@@ -174,17 +225,23 @@ struct Viewer: View {
     @State private var original = false
     @State private var confirm = false
     @State private var showDetails = false
-    // 0 = full preview, 1 = details open. Driven continuously by the swipe drag.
+    // 0 = full preview, 1 = inspector open. Driven continuously by the swipe drag.
     @State private var reveal = 0.0
-    @State private var details = ""
+    @State private var inspectorHeight: CGFloat = 152
+    @State private var metadata = ShotMetadata()
     @State private var message: String?
     @State private var toast: String?
     @State private var toastToken = 0
     private var url: URL { original ? shot.original : shot.developed }
+    private var formatLabel: String {
+        let base = shot.originalName.lowercased().hasSuffix(".heic") ? "HEIC" : "JPEG"
+        return shot.raw ? "DNG + \(base)" : base
+    }
     private func clampedPan(_ candidate: CGSize, in size: CGSize) -> CGSize {
         guard imageSize.width > 0, imageSize.height > 0 else { return .zero }
         let fit = min(size.width / imageSize.width, size.height / imageSize.height)
-        let effective = zoom * (1 - 0.28 * reveal)
+        let sheetScale = max(0.5, 1 - Double(inspectorHeight) / max(1, Double(size.height)))
+        let effective = zoom * (1 - (1 - sheetScale) * reveal)
         let maxX = max(0, (imageSize.width * fit * effective - size.width) / 2)
         let maxY = max(0, (imageSize.height * fit * effective - size.height) / 2)
         return CGSize(
@@ -192,7 +249,7 @@ struct Viewer: View {
             height: min(maxY, max(-maxY, candidate.height)))
     }
     private func toggleDetails() {
-        withAnimation {
+        withAnimation(.snappy(duration: 0.28)) {
             showDetails.toggle()
             reveal = showDetails ? 1 : 0
         }
@@ -206,20 +263,28 @@ struct Viewer: View {
     }
     var body: some View {
         GeometryReader { geometry in
+            let height = max(1, geometry.size.height)
+            let targetScale = max(0.5, Double(height - inspectorHeight) / Double(height))
+            let photoScale = zoom * (1 - (1 - targetScale) * reveal)
+            let photoOffsetY = pan.height - (inspectorHeight * 0.5) * reveal
             ZStack(alignment: .bottom) {
+                Color.black.ignoresSafeArea()
                 PhotoImage(url: url, pixels: 2560, onSize: { imageSize = $0 }).scaledToFit()
-                    .scaleEffect(zoom * (1 - 0.28 * reveal))
-                    .offset(x: pan.width, y: pan.height - 20 * reveal)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                    .scaleEffect(photoScale)
+                    .offset(x: pan.width, y: photoOffsetY)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
                     .simultaneousGesture(
                         SpatialTapGesture(count: 2).onEnded { tap in
                             if zoom > 1 {
-                                withAnimation {
+                                withAnimation(.snappy(duration: 0.24)) {
                                     zoom = 1
                                     pan = .zero
                                 }
                             } else {
-                                withAnimation {
+                                withAnimation(.snappy(duration: 0.24)) {
+                                    showDetails = false
+                                    reveal = 0
                                     zoom = 2
                                     pan = clampedPan(
                                         CGSize(
@@ -241,7 +306,6 @@ struct Viewer: View {
                                 zoom = min(
                                     4, max(1, (pinchBase ?? zoom) * Double(value.magnification)))
                                 if oldZoom > 0, zoom != oldZoom {
-                                    // Keep the content under the fingers stationary.
                                     let ratio = CGFloat(zoom / oldZoom)
                                     let fx = value.startLocation.x - geometry.size.width / 2
                                     let fy = value.startLocation.y - geometry.size.height / 2
@@ -254,72 +318,34 @@ struct Viewer: View {
                             }.onEnded { _ in
                                 pinchBase = nil
                                 if zoom <= 1 {
-                                    withAnimation { pan = .zero }
+                                    withAnimation(.snappy(duration: 0.24)) { pan = .zero }
                                 }
                             }
                     )
                     .accessibilityAction(
                         named: Text(showDetails ? "Hide photo information" : "Show photo information")
                     ) { toggleDetails() }
-                Capsule().fill(.white).frame(width: 36, height: 5)
-                    .opacity(0.55 * max(0, 1 - reveal * 2)).padding(.bottom, 10)
-                    .allowsHitTesting(false).accessibilityHidden(true)
-                if reveal > 0 || showDetails {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 0) {
-                            Spacer()
-                            Capsule().fill(.secondary).frame(width: 36, height: 5)
-                            Spacer()
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(shot.date.formatted()).font(.subheadline.weight(.semibold))
-                            Text(
-                                original
-                                    ? shot.capture.profile.family + " · " + shot.capture.profile.name
-                                    : shot.edit.profile.family + " · " + shot.edit.profile.name)
-                            if shot.capture.profile.id != shot.edit.profile.id {
-                                Text(
-                                    "Captured · " + shot.capture.profile.family + " · "
-                                        + shot.capture.profile.name
-                                ).font(.caption2).foregroundStyle(.secondary)
-                            }
-                        }
-                        HStack {
-                            Text("Edit strength").foregroundStyle(.secondary)
-                            Spacer()
-                            Text(shot.edit.strength, format: .percent).foregroundStyle(Color.signal)
-                                .monospacedDigit()
-                        }
-                        if !details.isEmpty {
-                            Text(details).font(.caption2).monospacedDigit().foregroundStyle(.secondary)
-                        }
-                        if let lat = shot.latitude, let lon = shot.longitude {
-                            Label(
-                                String(format: "%.5f, %.5f", lat, lon),
-                                systemImage: "mappin.and.ellipse"
-                            ).font(.caption2).foregroundStyle(.secondary)
-                        }
-                        HStack {
-                            Icon("Favourite", shot.favourite ? "heart.fill" : "heart") {
-                                toggleFavourite()
-                            }.foregroundStyle(shot.favourite ? Color.signal : Color.white)
-                            Button(original ? "Show edit" : "Original") { original.toggle() }
-                            Spacer()
-                            ShareLink(item: url)
-                            Menu {
-                                Button("Save to Photos") { export(url) }
-                                if shot.raw {
-                                    Button("Save DNG to Photos") { export(shot.negative) }
-                                    ShareLink("Share DNG", item: shot.negative)
-                                }
-                            } label: {
-                                Image(systemName: "square.and.arrow.down").frame(width: 44, height: 44)
-                            }
-                            Icon("Delete", "trash") { confirm = true }
-                        }.padding(.horizontal)
-                    }.padding(12).frame(maxWidth: .infinity)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
-                        .padding(8).offset(y: (1 - reveal) * 240).opacity(reveal)
+                // Quiet swipe-up cue when inspector is closed.
+                Capsule().fill(.white.opacity(0.45)).frame(width: 34, height: 4)
+                    .opacity(max(0, 1 - reveal * 2.5))
+                    .padding(.bottom, 10)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                if reveal > 0.001 || showDetails {
+                    PhotoInspector(
+                        shot: shot,
+                        metadata: metadata,
+                        formatLabel: formatLabel,
+                        original: $original,
+                        onSave: { export(url) },
+                        onSaveDNG: { export(shot.negative) },
+                        onDelete: { confirm = true }
+                    )
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                        inspectorHeight = $0
+                    }
+                    .offset(y: (1 - reveal) * inspectorHeight)
+                    .opacity(min(1, reveal * 1.4))
                 }
             }
             .simultaneousGesture(
@@ -333,16 +359,19 @@ struct Viewer: View {
                                     height: (panBase?.height ?? 0) + value.translation.height),
                                 in: geometry.size)
                         } else {
+                            let dragDistance = max(120, inspectorHeight)
                             let base = showDetails ? 1.0 : 0.0
-                            reveal = min(1, max(0, base - Double(value.translation.height) / 180))
+                            reveal = min(1, max(0, base - Double(value.translation.height) / Double(dragDistance)))
                         }
                     }.onEnded { value in
                         panBase = nil
                         guard zoom <= 1.01 else { return }
+                        let dragDistance = max(120, inspectorHeight)
                         let base = showDetails ? 1.0 : 0.0
-                        let projected = base - Double(value.predictedEndTranslation.height) / 180
-                        let open = projected > 0.5
-                        withAnimation(.snappy(duration: 0.3)) {
+                        let projected =
+                            base - Double(value.predictedEndTranslation.height) / Double(dragDistance)
+                        let open = projected > 0.45
+                        withAnimation(.snappy(duration: 0.28)) {
                             showDetails = open
                             reveal = open ? 1 : 0
                         }
@@ -351,59 +380,85 @@ struct Viewer: View {
             .overlay(alignment: .top) {
                 if let toast {
                     Label(toast, systemImage: "checkmark.circle.fill")
-                        .font(.caption.weight(.semibold)).padding(.horizontal, 12)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(.black.opacity(0.75), in: Capsule()).padding(.top, 10)
+                        .background(.black.opacity(0.78), in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 0.5))
+                        .padding(.top, 10)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
             }
-        }.font(.caption)
-            .navigationTitle(
-                showDetails
-                    ? (original ? "Original" : shot.edit.profile.family + " · " + shot.edit.profile.name)
-                    : ""
-            )
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if showDetails { Button("Edit") { editing = true } }
-                Button("Save") { export(url) }.accessibilityLabel("Save to Photos")
+        }
+        .background(Color.black)
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    toggleFavourite()
+                } label: {
+                    Image(systemName: shot.favourite ? "heart.fill" : "heart")
+                        .foregroundStyle(shot.favourite ? Color.signal : .white)
+                }
+                .accessibilityLabel(shot.favourite ? "Remove favourite" : "Favourite")
+                Button("Edit") { editing = true }
+                ShareLink(item: url) {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("Share")
                 Menu {
                     Button {
-                        toggleFavourite()
+                        export(url)
                     } label: {
-                        Label(
-                            shot.favourite ? "Remove Favourite" : "Favourite",
-                            systemImage: shot.favourite ? "heart.slash" : "heart.fill")
+                        Label("Save to Photos", systemImage: "square.and.arrow.down")
                     }
-                    ShareLink(item: url) {
-                        Label("Share", systemImage: "square.and.arrow.up")
+                    if shot.raw {
+                        Button {
+                            export(shot.negative)
+                        } label: {
+                            Label("Save DNG to Photos", systemImage: "raw")
+                        }
+                        ShareLink(item: shot.negative) {
+                            Label("Share DNG", systemImage: "square.and.arrow.up")
+                        }
                     }
                     Button {
-                        editing = true
+                        withAnimation(.snappy(duration: 0.2)) { original.toggle() }
                     } label: {
-                        Label("Edit", systemImage: "slider.horizontal.3")
+                        Label(
+                            original ? "Show Edited" : "Show Original",
+                            systemImage: "circle.lefthalf.filled")
+                    }
+                    Divider()
+                    Button(role: .destructive) {
+                        confirm = true
+                    } label: {
+                        Label("Delete from Roll", systemImage: "trash")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
-                }.accessibilityLabel("More actions")
-            }
-            .fullScreenCover(isPresented: $editing) { Editor(studio: studio, shot: shot) }
-            .task { details = await PhotoLibrary.shared.details(shot) }
-            .confirmationDialog(
-                "Delete local original and edits? Photos copies are kept.", isPresented: $confirm,
-                titleVisibility: .visible
-            ) {
-                Button("Delete from Roll", role: .destructive) {
-                    Task {
-                        do {
-                            try await PhotoLibrary.shared.delete(shot)
-                            dismiss()
-                            studio.shots.removeAll { $0.id == shot.id }
-                        } catch { message = error.localizedDescription }
-                    }
                 }
-            }.alert("Roll", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } }))
-        {
+                .accessibilityLabel("More actions")
+            }
+        }
+        .fullScreenCover(isPresented: $editing) { Editor(studio: studio, shot: shot) }
+        .task { metadata = await PhotoLibrary.shared.metadata(shot) }
+        .confirmationDialog(
+            "Delete local original and edits? Photos copies are kept.", isPresented: $confirm,
+            titleVisibility: .visible
+        ) {
+            Button("Delete from Roll", role: .destructive) {
+                Task {
+                    do {
+                        try await PhotoLibrary.shared.delete(shot)
+                        dismiss()
+                        studio.shots.removeAll { $0.id == shot.id }
+                    } catch { message = error.localizedDescription }
+                }
+            }
+        }
+        .alert("Roll", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK") {}
         } message: {
             Text(message ?? "")
@@ -422,6 +477,175 @@ struct Viewer: View {
                 }
             } catch { message = error.localizedDescription }
         }
+    }
+}
+
+/// Sculpted darkroom inspector docked to the bottom edge of the viewer.
+/// Designed for landscape width: header + compare pill, horizontal metadata
+/// strip with tabular numerals, and quiet file actions.
+private struct PhotoInspector: View {
+    let shot: Shot
+    let metadata: ShotMetadata
+    let formatLabel: String
+    @Binding var original: Bool
+    let onSave: () -> Void
+    let onSaveDNG: () -> Void
+    let onDelete: () -> Void
+
+    private var activeProfile: FilterProfile { original ? shot.capture.profile : shot.edit.profile }
+
+    private var metadataItems: [(label: String, value: String)] {
+        var items = [(label: String, value: String)]()
+        if let iso = metadata.iso { items.append(("ISO", iso)) }
+        if let shutter = metadata.shutter { items.append(("SHUTTER", shutter)) }
+        if let aperture = metadata.aperture { items.append(("APERTURE", aperture)) }
+        if let focal = metadata.focal { items.append(("FOCAL", focal)) }
+        if !original {
+            items.append(("STRENGTH", shot.edit.strength.formatted(.percent.precision(.fractionLength(0)))))
+        }
+        items.append(("FORMAT", formatLabel))
+        if let dimensions = metadata.dimensions { items.append(("SIZE", dimensions)) }
+        if let lat = shot.latitude, let lon = shot.longitude {
+            items.append(("LOCATION", String(format: "%.4f, %.4f", lat, lon)))
+        }
+        return items
+    }
+
+    var body: some View {
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: 20, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 20)
+        VStack(alignment: .leading, spacing: 12) {
+            // Grabber
+            HStack {
+                Spacer()
+                Capsule().fill(.white.opacity(0.28)).frame(width: 34, height: 4)
+                Spacer()
+            }
+            .padding(.top, -2)
+
+            // Header: Film profile + date + Edited/Original toggle
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(activeProfile.name)
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text(activeProfile.family)
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.58))
+                            .lineLimit(1)
+                    }
+                    HStack(spacing: 6) {
+                        Text(shot.date.formatted(date: .abbreviated, time: .shortened))
+                        if shot.capture.profile.id != shot.edit.profile.id {
+                            Text("·")
+                            Text("Captured \(shot.capture.profile.name)")
+                        }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.55))
+                    .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                compareToggle
+            }
+
+            Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5)
+
+            // Metadata strip + quiet contextual actions
+            HStack(alignment: .center, spacing: 16) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        let items = metadataItems
+                        ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                            if index > 0 {
+                                Rectangle()
+                                    .fill(.white.opacity(0.1))
+                                    .frame(width: 0.5, height: 24)
+                                    .padding(.horizontal, 14)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.label)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .tracking(0.6)
+                                    .foregroundStyle(.white.opacity(0.48))
+                                Text(item.value)
+                                    .font(.footnote.weight(.medium).monospacedDigit())
+                                    .foregroundStyle(
+                                        item.label == "STRENGTH" && shot.edit.strength < 0.999
+                                            ? Color.signal : .white
+                                    )
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                }
+                HStack(spacing: 8) {
+                    Button(action: onSave) {
+                        Label("Save", systemImage: "square.and.arrow.down")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .frame(height: 32)
+                            .background(.white.opacity(0.12), in: Capsule())
+                    }
+                    if shot.raw {
+                        Button(action: onSaveDNG) {
+                            Text("DNG")
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .frame(height: 32)
+                                .background(.white.opacity(0.08), in: Capsule())
+                        }
+                    }
+                    Button(role: .destructive, action: onDelete) {
+                        Image(systemName: "trash")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .frame(width: 32, height: 32)
+                            .background(.white.opacity(0.08), in: Circle())
+                    }
+                    .accessibilityLabel("Delete from Roll")
+                }
+                .fixedSize()
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(white: 0.08), in: shape)
+        .overlay(alignment: .top) {
+            shape.stroke(.white.opacity(0.12), lineWidth: 0.5)
+        }
+    }
+
+    private var compareToggle: some View {
+        HStack(spacing: 2) {
+            Button {
+                withAnimation(.snappy(duration: 0.2)) { original = false }
+            } label: {
+                Text("Edited")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(!original ? .black : .white.opacity(0.68))
+                    .padding(.horizontal, 11)
+                    .frame(height: 26)
+                    .background(!original ? .white : .clear, in: Capsule())
+            }
+            Button {
+                withAnimation(.snappy(duration: 0.2)) { original = true }
+            } label: {
+                Text("Original")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(original ? .black : .white.opacity(0.68))
+                    .padding(.horizontal, 11)
+                    .frame(height: 26)
+                    .background(original ? .white : .clear, in: Capsule())
+            }
+        }
+        .padding(2)
+        .background(.white.opacity(0.10), in: Capsule())
+        .fixedSize()
     }
 }
 

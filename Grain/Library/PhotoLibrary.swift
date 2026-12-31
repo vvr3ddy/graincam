@@ -3,6 +3,14 @@ import ImageIO
 import Photos
 import UniformTypeIdentifiers
 
+struct ShotMetadata: Sendable, Equatable {
+    var iso: String?
+    var shutter: String?
+    var aperture: String?
+    var focal: String?
+    var dimensions: String?
+}
+
 struct Shot: Identifiable, Codable, Hashable {
     let id: UUID
     let date: Date
@@ -155,6 +163,33 @@ actor PhotoLibrary {
         CGImageDestinationAddImage(destination, bitmap, properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw LibraryFailure.export }
         try (data as Data).write(to: shot.developed, options: .atomic)
+    }
+    func metadata(_ shot: Shot) -> ShotMetadata {
+        guard let source = CGImageSourceCreateWithURL(shot.original as CFURL, nil),
+            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
+        else { return ShotMetadata() }
+        var meta = ShotMetadata()
+        if let width = props[kCGImagePropertyPixelWidth as String] as? Int,
+            let height = props[kCGImagePropertyPixelHeight as String] as? Int
+        {
+            meta.dimensions = "\(width) × \(height)"
+        }
+        if let exif = props[kCGImagePropertyExifDictionary as String] as? [String: Any] {
+            if let iso = (exif["ISOSpeedRatings"] as? [NSNumber])?.first { meta.iso = "\(iso)" }
+            if let duration = exif["ExposureTime"] as? Double, duration > 0 {
+                meta.shutter =
+                    duration < 1
+                    ? String(format: "1/%.0f s", 1 / duration)
+                    : String(format: "%.1f s", duration)
+            }
+            if let fNumber = exif["FNumber"] as? Double, fNumber > 0 {
+                meta.aperture = String(format: "ƒ/%.1f", fNumber)
+            }
+            if let focal = exif["FocalLength"] as? Double, focal > 0 {
+                meta.focal = String(format: "%.0f mm", focal)
+            }
+        }
+        return meta
     }
     func details(_ shot: Shot) -> String {
         guard let source = CGImageSourceCreateWithURL(shot.original as CFURL, nil),

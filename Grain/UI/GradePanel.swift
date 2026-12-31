@@ -71,85 +71,140 @@ struct GradePanel: View {
         Binding(get: { studio.recipe.profile[key] }, set: { studio.recipe.profile[key] = $0 })
     }
     var body: some View {
-        VStack(spacing: 2) {
-            HStack {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 18) {
-                        ForEach(SectionName.allCases, id: \.self) { tab in
-                            Button(tab.rawValue) {
-                                channel = 0
-                                section = tab
-                            }
-                            .foregroundStyle(section == tab ? Color.signal : .white)
-                        }
-                    }.frame(height: 34)
-                }.scrollIndicators(.hidden)
-                Button {
-                    name = studio.recipe.profile.name
-                    naming = true
-                } label: {
-                    Image(systemName: "bookmark").frame(width: 42, height: 34)
-                }.accessibilityLabel("Save recipe")
-            }.padding(.horizontal, 12)
+        VStack(spacing: 8) {
             if section == .looks {
-                ProfileStrip(store: studio.profiles, source: nil, recipe: $studio.recipe)
+                ProfileStrip(
+                    store: studio.profiles,
+                    source: nil,
+                    recipe: $studio.recipe,
+                    onAdjust: {
+                        channel = 0
+                        section = .tone
+                    },
+                    onSaveRecipe: {
+                        name = studio.recipe.profile.name
+                        naming = true
+                    })
             } else {
-                if section == .hsl {
-                    HStack(spacing: 8) {
-                        ForEach(0..<6, id: \.self) { i in
-                            let colors: [Color] = [
-                                .red, .yellow, .green, .cyan, .blue, Color(uiColor: .magenta),
-                            ]
-                            Button {
-                                channel = i
-                            } label: {
-                                Circle().fill(colors[i]).padding(4)
-                                    .overlay(
-                                        Circle().stroke(channel == i ? Color.white : .clear, lineWidth: 2)
-                                    ).frame(width: 28, height: 28)
-                            }.accessibilityLabel(["Red", "Yellow", "Green", "Cyan", "Blue", "Magenta"][i])
-                                .accessibilityAddTraits(channel == i ? .isSelected : [])
+                // Adjust mode header: back to Looks + grading tabs + Reset/Save
+                HStack(spacing: 8) {
+                    Button {
+                        section = .looks
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
+                            Text("Looks")
                         }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(.white.opacity(0.12), in: Capsule())
                     }
-                } else {
-                    Picker("Channel", selection: $channel) {
-                        ForEach(section.channels.indices, id: \.self) { i in Text(section.channels[i]).tag(i)
-                        }
-                    }.pickerStyle(.segmented)
-                }
-                if section.rows.indices.contains(channel) {
-                    let keys = section.rows[channel]
-                    Group {
-                        switch section {
-                        case .curves:
-                            CurvePad(low: binding(keys[0]), mid: binding(keys[1]), high: binding(keys[2]))
-                        case .wheels: WheelPad(x: binding(keys[0]), y: binding(keys[1]))
-                        default:
-                            VStack(spacing: 2) {
-                                ForEach(keys.indices, id: \.self) { index in
-                                    let key = keys[index]
-                                    let title =
-                                        section == .hsl
-                                        ? ["Hue", "Saturation", "Lightness"][index]
-                                        : key.title
-                                    dial(title, binding(key), key.range)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(SectionName.allCases.filter { $0 != .looks }, id: \.self) { tab in
+                                let selected = section == tab
+                                Button {
+                                    channel = 0
+                                    section = tab
+                                } label: {
+                                    Text(tab.rawValue)
+                                        .font(.caption.weight(selected ? .semibold : .medium))
+                                        .foregroundStyle(selected ? .black : .white.opacity(0.72))
+                                        .padding(.horizontal, 10)
+                                        .frame(height: 28)
+                                        .background(
+                                            selected ? Color.white : .white.opacity(0.07), in: Capsule())
                                 }
                             }
                         }
-                    }.frame(height: 120)
-                }
-                HStack {
-                    dial("Intensity", $studio.recipe.strength, 0...1)
+                    }
                     Button("Reset") {
                         var profile = studio.recipe.profile
                         for key in section.rows.flatMap({ $0 }) { profile[key] = 0 }
                         studio.recipe.profile = profile
                     }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.72))
+                    Button {
+                        name = studio.recipe.profile.name
+                        naming = true
+                    } label: {
+                        Image(systemName: "bookmark")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .frame(width: 28, height: 28)
+                            .background(.white.opacity(0.08), in: Circle())
+                    }
+                    .accessibilityLabel("Save recipe")
                 }
+                .padding(.horizontal, 14)
+
+                VStack(spacing: 8) {
+                    if section == .hsl {
+                        HStack(spacing: 10) {
+                            ForEach(0..<6, id: \.self) { i in
+                                let colors: [Color] = [
+                                    .red, .yellow, .green, .cyan, .blue, Color(uiColor: .magenta),
+                                ]
+                                Button {
+                                    channel = i
+                                } label: {
+                                    Circle().fill(colors[i]).padding(4)
+                                        .overlay(
+                                            Circle().stroke(channel == i ? Color.white : .clear, lineWidth: 2)
+                                        ).frame(width: 28, height: 28)
+                                }
+                                .accessibilityLabel(
+                                    ["Red", "Yellow", "Green", "Cyan", "Blue", "Magenta"][i]
+                                )
+                                .accessibilityAddTraits(channel == i ? .isSelected : [])
+                            }
+                        }
+                    } else {
+                        Picker("Channel", selection: $channel) {
+                            ForEach(section.channels.indices, id: \.self) { i in
+                                Text(section.channels[i]).tag(i)
+                            }
+                        }.pickerStyle(.segmented)
+                    }
+                    if section.rows.indices.contains(channel) {
+                        let keys = section.rows[channel]
+                        Group {
+                            switch section {
+                            case .curves:
+                                CurvePad(low: binding(keys[0]), mid: binding(keys[1]), high: binding(keys[2]))
+                            case .wheels: WheelPad(x: binding(keys[0]), y: binding(keys[1]))
+                            default:
+                                VStack(spacing: 4) {
+                                    ForEach(keys.indices, id: \.self) { index in
+                                        let key = keys[index]
+                                        let title =
+                                            section == .hsl
+                                            ? ["Hue", "Saturation", "Lightness"][index]
+                                            : key.title
+                                        dial(title, binding(key), key.range)
+                                    }
+                                }
+                            }
+                        }.frame(minHeight: 104)
+                    }
+                    Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5)
+                    dial(
+                        "Intensity", $studio.recipe.strength, 0...1,
+                        display: studio.recipe.strength.formatted(.percent.precision(.fractionLength(0))))
+                }
+                .padding(.horizontal, 14)
             }
-        }.font(.caption).padding(.horizontal, 8).background(Color.charcoal)
-            .cameraFeedback(trigger: section)
-            .cameraFeedback(trigger: channel)
+        }
+        .font(.caption)
+        .tint(Color.signal)
+        .padding(.top, 2)
+        .padding(.bottom, 10)
+        .animation(.snappy(duration: 0.22), value: section)
+        .cameraFeedback(trigger: section)
+        .cameraFeedback(trigger: channel)
             .alert("Save recipe", isPresented: $naming) {
                 TextField("Name", text: $name)
                 Button("Cancel", role: .cancel) {}
