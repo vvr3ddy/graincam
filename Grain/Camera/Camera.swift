@@ -131,19 +131,18 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
             video.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: format]
         }
     }
-    func orient() {
-        // UIInterfaceOrientation.landscapeLeft puts the volume keys on top.
-        // Front and rear sensor coordinates have opposite horizontal axes.
-        let angle: CGFloat = device?.position == .front ? 0 : 180
+    /// Both output connections use the landscape view's sensor compensation.
+    /// Mirror only the selfie finder. Still files and recordings stay unmirrored.
+    func orient(_ angle: CGFloat = 0) {
         for output in [video as AVCaptureOutput, photo] {
-            if let c = output.connection(with: .video), c.isVideoRotationAngleSupported(angle) {
-                c.videoRotationAngle = angle
-                if c.isVideoMirroringSupported {
-                    c.automaticallyAdjustsVideoMirroring = false
-                    c.isVideoMirrored = false
-                }
+            guard let link = output.connection(with:.video),link.isVideoRotationAngleSupported(angle) else { continue }
+            link.videoRotationAngle = angle
+            if link.isVideoMirroringSupported {
+                link.automaticallyAdjustsVideoMirroring = false
+                link.isVideoMirrored = false
             }
         }
+        renderer.queue.async { [renderer, front = device?.position == .front] in renderer.mirror = front }
     }
     var pending: CaptureRequest?
     var captureID: Int64?

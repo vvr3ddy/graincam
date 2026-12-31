@@ -10,6 +10,15 @@ struct Composition: View {
     @State private var point: CGPoint?
     @State private var angle = 0.0
     @State private var motion = CMMotionManager()
+    static func sensorPoint(x:CGFloat,y:CGFloat,front:Bool,angle:CGFloat) -> CGPoint {
+        let u = front ? 1-x:x
+        switch Int(angle.rounded()) {
+        case 90: return CGPoint(x:y,y:1-u)
+        case 180: return CGPoint(x:1-u,y:1-y)
+        case 270: return CGPoint(x:1-y,y:u)
+        default: return CGPoint(x:u,y:y)
+        }
+    }
     private func meter(_ location:CGPoint,_ width:Double,_ height:Double) {
         let v = studio.controls
         let l = studio.limits
@@ -18,7 +27,7 @@ struct Composition: View {
         let crop = studio.recipe.bounds(native)
         let x = min(1,max(0,(crop.minX+location.x/width*crop.width)/native.width))
         let y = min(1,max(0,crop.minY+location.y/height*crop.height))
-        studio.focus(l.front ? CGPoint(x:x,y:y):CGPoint(x:1-x,y:1-y))
+        studio.focus(Self.sensorPoint(x:x,y:y,front:l.front,angle:studio.previewAngle))
         withAnimation(.snappy(duration:0.18)) { point = location }
         interaction += 1
     }
@@ -110,7 +119,7 @@ struct Composition: View {
                 motion.startDeviceMotionUpdates()
                 defer { motion.stopDeviceMotionUpdates() }
                 while !Task.isCancelled {
-                    if let gravity = motion.deviceMotion?.gravity { angle = atan2(gravity.y, gravity.x) }
+                    if let gravity = motion.deviceMotion?.gravity { angle = atan2(-gravity.y, -gravity.x) }
                     try? await Task.sleep(for: .milliseconds(33))
                 }
             }

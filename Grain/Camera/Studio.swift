@@ -63,6 +63,7 @@ import UIKit
     }
     var active = false
     var ready = false
+    var previewAngle: CGFloat = 0
     var nativeAspect = 4.0 / 3
     private var lastPress = ContinuousClock.now - .seconds(1)
     func hardwareShutter() {

@@ -7,9 +7,16 @@ import SwiftUI
 /// The drawable pool is bounded so delayed GPU work drops frames instead of accumulating latency.
 struct Viewfinder: UIViewRepresentable {
     let studio: Studio
-    func makeCoordinator() -> AVCaptureEventInteraction {
+    @MainActor final class Coordinator {
+        let buttons: AVCaptureEventInteraction
+        var lens = ""
+        var rotation: AVCaptureDevice.RotationCoordinator?
+        var observation: NSKeyValueObservation?
+        init(_ buttons: AVCaptureEventInteraction) { self.buttons = buttons }
+    }
+    func makeCoordinator() -> Coordinator {
         // The primary action includes Volume Down. Only secondary releases take stills.
-        AVCaptureEventInteraction(primary: { event in
+        Coordinator(AVCaptureEventInteraction(primary: { event in
             #if DEBUG
             if event.phase == .ended { print("GRAIN_PRIMARY_RELEASE") }
             #endif
@@ -19,14 +26,14 @@ struct Viewfinder: UIViewRepresentable {
             print("GRAIN_SECONDARY_RELEASE")
             #endif
             Task { @MainActor in studio?.hardwareShutter() }
-        })
+        }))
     }
     func makeUIView(context: Context) -> MTKView {
         let view = MTKView(frame: .zero, device: Engine.device)
         #if DEBUG
         if FinderCheck.enabled { FinderCheck.mounted = view; FinderCheck.builds += 1 }
         #endif
-        view.addInteraction(context.coordinator)
+        view.addInteraction(context.coordinator.buttons)
         view.isPaused = true
         view.enableSetNeedsDisplay = false
         view.framebufferOnly = false
@@ -39,7 +46,24 @@ struct Viewfinder: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view: MTKView, context: Context) {
-        context.coordinator.isEnabled = studio.active && studio.ready && studio.panel != .settings
+        let coordinator = context.coordinator
+        let id = studio.lens
+        if id != coordinator.lens, let device = AVCaptureDevice(uniqueID:id) {
+            coordinator.lens = id
+            let rotation = AVCaptureDevice.RotationCoordinator(device:device,previewLayer:view.layer)
+            coordinator.rotation = rotation
+            coordinator.observation = rotation.observe(\.videoRotationAngleForHorizonLevelPreview,options:[.initial,.new]) { [weak studio] rotation,_ in
+                let angle = rotation.videoRotationAngleForHorizonLevelPreview
+                Task { @MainActor in
+                    guard let studio, studio.lens == id else { return }
+                    studio.previewAngle = angle
+                    studio.camera.queue.async { [camera = studio.camera] in
+                        if camera.device?.uniqueID == id { camera.orient(angle) }
+                    }
+                }
+            }
+        }
+        coordinator.buttons.isEnabled = studio.active && studio.ready && studio.panel != .settings
     }
 }
 
@@ -94,6 +118,7 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             self.recipe = recipe
         }
     }
+    var mirror = false
     var recordSound: Bool?
     private var movie: Movie?
     func finishMovie(_ failure:String? = nil) {
@@ -172,6 +197,9 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 }
             }
         #endif
+        if mirror {
+            display = display.transformed(by:CGAffineTransform(a:-1,b:0,c:0,d:1,tx:2*display.extent.midX,ty:0))
+        }
         let placed = display.transformed(
             by: .init(
                 translationX: target.width / 2 - rendered.extent.midX,
