@@ -194,7 +194,10 @@ private struct ZoomControls: View {
             }
             Menu {
                 Section("Camera input") {
-                    ForEach(l.lenses.keys.sorted(), id: \.self) { id in
+                    ForEach(
+                        l.lenses.keys.sorted { (l.lenses[$0] ?? $0) < (l.lenses[$1] ?? $1) },
+                        id: \.self
+                    ) { id in
                         Button {
                             studio.switchLens(id)
                         } label: {
@@ -353,7 +356,14 @@ private struct DeckKey: ButtonStyle {
 }
 private struct SpeedSelector: View {
     @State private var detent = 0
-    @GestureState private var dragStep: Int? = nil
+    @GestureState private var dragX: CGFloat = 0
+    @State private var stripBase: Double?
+    @State private var stripTarget = 0
+    @State private var lastDetent = 0
+    @State private var settle: Double?
+    @State private var settleStamp = 0
+    @State private var resetStamp = 0
+    @State private var resetAt: Date?
     let studio: Studio
     private func step(_ thirds: Int) {
         guard thirds != 0, studio.limits.time != nil, !studio.controls.locked,
@@ -362,36 +372,170 @@ private struct SpeedSelector: View {
         studio.setManualExposure(true, thirds: thirds)
         if previous != studio.controls.time { detent += 1 }
     }
+    // The exposure a step starts from: the manual value, or the metered reading in auto
+    // (mirrors Studio.setManualExposure).
+    private var effectiveTime: Double {
+        !studio.controls.manual && studio.readings.seconds > 0
+            ? studio.readings.seconds : studio.controls.time
+    }
+    private func neighbour(_ thirds: Int) -> String? {
+        guard let range = studio.limits.time, effectiveTime > 0 else { return nil }
+        let value = min(
+            range.upperBound, max(range.lowerBound, effectiveTime * exp2(Double(thirds) / 3)))
+        guard value != effectiveTime else { return nil }
+        return Readings.duration(value)
+    }
+    private func stepper(_ thirds: Int, _ title: String, _ symbol: String) -> some View {
+        let value = neighbour(thirds)
+        return Button {
+            step(thirds)
+        } label: {
+            VStack(spacing: 1) {
+                Image(systemName: symbol)
+                Text(value ?? "—").font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }.frame(width: 54, height: 44)
+                .foregroundStyle(value == nil ? Color.secondary : .white)
+        }.accessibilityLabel(value.map { "\(title), \($0)" } ?? title)
+    }
+    private func commit(_ thirds: Int) {
+        guard thirds != 0, studio.limits.time != nil, !studio.controls.locked,
+            !studio.controls.holdExposure else { return }
+        studio.setManualExposure(true, thirds: thirds)
+    }
+    private func resetToAuto() {
+        // Also suppresses the tap that fires when the long press is released.
+        resetAt = .now
+        guard studio.controls.manual else { return }
+        studio.setManualExposure(false)
+        stripBase = nil
+        settle = nil
+        stripTarget = 0
+        lastDetent = 0
+        resetStamp += 1
+    }
+    // Third-stop indices reachable from base within the device range.
+    private func thirdRange(base: Double, range: ClosedRange<Double>) -> ClosedRange<Int> {
+        let lower = Int((log2(range.lowerBound / base) * 3).rounded(.up))
+        let upper = max(lower, Int((log2(range.upperBound / base) * 3).rounded(.down)))
+        return lower...upper
+    }
+    private func dragChanged(_ previous: CGFloat, _ current: CGFloat) {
+        if current != 0 {
+            if settle != nil {
+                settle = nil
+                stripBase = nil
+            }
+            if stripBase == nil {
+                stripBase = effectiveTime
+                lastDetent = 0
+                stripTarget = 0
+            }
+            if let base = stripBase, base > 0, let range = studio.limits.time {
+                let thirds = thirdRange(base: base, range: range)
+                let target = min(
+                    thirds.upperBound,
+                    max(thirds.lowerBound, Int((Double(current) / 16).rounded())))
+                stripTarget = target
+                if target != lastDetent {
+                    lastDetent = target
+                    detent += 1
+                }
+            }
+        } else if previous != 0 {
+            // GestureState resets to 0 on release or cancellation. Keep the chosen speed.
+            commit(stripTarget)
+            settle = Double(previous) / 16
+            settleStamp += 1
+            withAnimation(.snappy(duration: 0.25)) { settle = Double(stripTarget) }
+        }
+    }
+    private var stripFloat: Double {
+        dragX != 0 ? Double(dragX) / 16 : settle ?? Double(stripTarget)
+    }
+    @ViewBuilder
+    private func stripValue(
+        _ index: Int, base: Double, range: ClosedRange<Double>, float: Double
+    ) -> some View {
+        let value = base * exp2(Double(index) / 3)
+        if value >= range.lowerBound, value <= range.upperBound {
+            let distance = Double(index) - float
+            Text(Readings.duration(value))
+                .font(.title3.monospacedDigit())
+                .scaleEffect(max(0.7, 1 - abs(distance) * 0.12))
+                .opacity(max(0, 1 - abs(distance) * 0.5))
+                .offset(x: CGFloat(distance) * 64)
+                .rotation3DEffect(
+                    .degrees(distance * 18), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+        }
+    }
+    @ViewBuilder
+    private func strip() -> some View {
+        if let base = stripBase, base > 0, let range = studio.limits.time {
+            let thirds = thirdRange(base: base, range: range)
+            let float = min(Double(thirds.upperBound), max(Double(thirds.lowerBound), stripFloat))
+            let centre = min(thirds.upperBound, max(thirds.lowerBound, Int(float.rounded())))
+            ZStack {
+                ForEach((centre - 3)...(centre + 3), id: \.self) { index in
+                    stripValue(index, base: base, range: range, float: float)
+                }
+            }.accessibilityHidden(true)
+        }
+    }
     var body: some View {
         let time = studio.controls.time
+        let label =
+            studio.controls.manual
+            ? Readings.duration(time) : studio.readings.shutter.isEmpty ? "Auto" : studio.readings.shutter
         VStack(spacing: 1) {
-            Text("SHUTTER SPEED").font(.caption2).foregroundStyle(.secondary)
+            Text("SHUTTER SPEED").font(.caption2).foregroundStyle(.yellow)
             HStack(spacing: 0) {
-                Icon("Faster", "chevron.left") { step(-1) }
-                Button(
-                    studio.controls.manual
-                        ? Readings.duration(time)
-                        : studio.readings.shutter.isEmpty ? "Auto" : studio.readings.shutter
-                ) {
+                stepper(-1, "Faster", "chevron.left")
+                Button {
+                    // A long press that just reset to auto also releases as a tap; ignore that tap.
+                    if let resetAt, Date().timeIntervalSince(resetAt) < 0.5 { return }
                     studio.setManualExposure(!studio.controls.manual)
+                } label: {
+                    if stripBase != nil {
+                        strip().frame(maxWidth: .infinity, minHeight: 44).clipped()
+                    } else {
+                        Text(label)
+                    }
                 }.font(.title3.monospacedDigit())
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .accessibilityHint("Slide left for faster or right for slower. Tap to toggle manual exposure.")
+                    .accessibilityLabel(label)
+                    .accessibilityHint(
+                        """
+                        Slide left for faster or right for slower. Tap to toggle manual exposure. \
+                        Long press to reset to automatic.
+                        """)
                     .accessibilityAdjustableAction { step($0 == .increment ? 1 : -1) }
-                Icon("Slower", "chevron.right") { step(1) }
+                    .accessibilityAction(named: Text("Reset to automatic shutter")) {
+                        resetToAuto()
+                    }
+                    .simultaneousGesture(
+                        LongPressGesture(minimumDuration: 0.45).onEnded { _ in resetToAuto() })
+                stepper(1, "Slower", "chevron.right")
             }
         }
             .contentShape(Rectangle())
             .highPriorityGesture(
-                DragGesture(minimumDistance: 12).updating($dragStep) { drag, step, _ in
-                    step = Int(drag.translation.width / 16)
+                DragGesture(minimumDistance: 12).updating($dragX) { drag, state, _ in
+                    state = drag.translation.width
                 }
             )
-            .onChange(of: dragStep) { previous, current in
-                // GestureState resets to nil on release or cancellation. Keep the chosen speed.
-                if let current { step(current - (previous ?? 0)) }
+            .onChange(of: dragX) { previous, current in dragChanged(previous, current) }
+            .task(id: settleStamp) {
+                guard settle != nil else { return }
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                stripBase = nil
+                settle = nil
+                lastDetent = 0
+                stripTarget = 0
             }
             .cameraFeedback(trigger: detent)
+            .cameraFeedback(.impact(weight: .medium), trigger: resetStamp)
             .disabled(studio.limits.time == nil || studio.controls.locked || studio.controls.holdExposure)
             .background(.black, in: RoundedRectangle(cornerRadius: 10))
     }
