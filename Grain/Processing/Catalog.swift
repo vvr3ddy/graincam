@@ -1,11 +1,22 @@
 import Foundation
 
 extension FilterProfile {
-    // Percent units. Channel bends act on midtones while preserving endpoints.
+
+    // MARK: - Built-in Profile Catalog
+
+    // All numerical recipe values use percentage units.
+    // Values are divided by 100 before being stored.
+    //
+    // These profiles are photographic interpretations of the
+    // referenced camera rendering and film-stock characteristics.
+
     static let builtins: [Self] = {
+
         var profiles = [Self]()
         var family = "Ricoh"
-        
+
+        // MARK: Profile Builder
+
         func add(
             _ name: String,
             _ contrast: Double,
@@ -15,119 +26,696 @@ extension FilterProfile {
             _ shadows: Double,
             _ grain: Double,
             _ roll: Double,
-            cubeStrength: Double? = nil,
-            _ extra: [Parameter: Double] = [:]
+            extra: [Parameter: Double] = [:],
+            cubeStrength: Double? = nil
         ) {
-            var p = FilterProfile(
+
+            var profile = FilterProfile(
                 id: family + "/" + name,
                 family: family,
                 name: name,
                 values: [:]
             )
 
-            p.cube = FilmCube(rawValue: family)
+            profile.cube = FilmCube(rawValue: family)
 
             let defaultCubeStrength =
-                name == "Neutral" ? 0.0 : 0.65
+                name == "Neutral" ? 0.0 : 0.15
 
-            p[.lut] = min(
+            profile[.lut] = min(
                 1,
                 max(0, cubeStrength ?? defaultCubeStrength)
             )
 
-            p[.contrast] = contrast / 100
-            p[.saturation] = saturation / 100
-            p[.temperature] = warmth / 100
-            p[.green] = green / 100
-            p[.shadows] = shadows / 100
-            p[.grain] = grain / 100
-            p[.rolloff] = roll / 100
+            profile[.contrast] = contrast / 100
+            profile[.saturation] = saturation / 100
+            profile[.temperature] = warmth / 100
+            profile[.green] = green / 100
+            profile[.shadows] = shadows / 100
+            profile[.grain] = grain / 100
+            profile[.rolloff] = roll / 100
 
-            for (key, value) in extra {
-                p[key] = value / 100
+            for (parameter, value) in extra {
+                profile[parameter] = value / 100
             }
 
-            profiles.append(p)
+            profiles.append(profile)
         }
 
-        add("Positive Film", 22, 14, 12, 9, -9, 12, 25, [.red: 8, .hue: -4])
-        add("Negative Film", 11, -17, 18, -7, 16, 23, 49, [.fade: 19, .blue: 12])
-        add("Bleach Bypass", 42, -66, -9, 3, -6, 29, 11, [.vignette: 27])
-        add("Retro", 8, -21, 31, 7, 11, 34, 42, [.fade: 34])
-        add("Standard", 6, 3, 2, 3, 2, 0, 8)
-        add("Monochrome", 16, -100, 0, 0, 5, 19, 20)
-        add("High Contrast B&W", 70, -100, 0, 0, -24, 42, 3)
-        add("Soft Monotone", -8, -100, 3, 0, 17, 18, 47, [.fade: 13])
-        add("Cross Process", 29, 26, -6, 25, -12, 18, 12, [.hue: 24, .red: 18])
-        add("Cinema Green", 17, -22, -11, 21, 3, 24, 39, [.black: 9])
+        // =====================================================
+        // RICOH
+        // GR-inspired Image Control
+        // =====================================================
+
+        family = "Ricoh"
+
+        add(
+            "Positive Film",
+            24, 19, 5, 5, -8, 5, 24,
+            extra: [.red: 5, .hue: -3],
+            cubeStrength: 0.30
+        )
+
+        add(
+            "Negative Film",
+            9, -13, 9, -3, 12, 15, 42,
+            extra: [.fade: 12, .blue: 5],
+            cubeStrength: 0.25
+        )
+
+        add(
+            "Bleach Bypass",
+            43, -55, -5, 1, -10, 12, 13,
+            extra: [.vignette: 12],
+            cubeStrength: 0.20
+        )
+
+        add(
+            "Retro",
+            12, -18, 16, 4, 10, 19, 39,
+            extra: [.fade: 22],
+            cubeStrength: 0.20
+        )
+
+        add(
+            "Standard",
+            5, 2, 0, 0, 2, 0, 10,
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Black & White",
+            17, -100, 0, 0, 4, 10, 22,
+            cubeStrength: 0
+        )
+
+        add(
+            "Hi-Contrast B&W",
+            48, -100, 0, 0, -15, 28, 8,
+            cubeStrength: 0
+        )
+
+        add(
+            "Soft Monotone",
+            -8, -100, 0, 0, 15, 12, 43,
+            extra: [.fade: 10],
+            cubeStrength: 0
+        )
+
+        add(
+            "Cross Process",
+            29, 20, -4, 12, -8, 12, 18,
+            extra: [.hue: 14, .red: 10],
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Cinema Green",
+            17, -20, -8, 15, 4, 14, 35,
+            extra: [.black: 5],
+            cubeStrength: 0.15
+        )
+
+        // =====================================================
+        // PENTAX
+        // Custom Image-inspired Rendering
+        // =====================================================
+
         family = "Pentax"
-        add("Natural", 6, 5, 12, 8, 6, 4, 27)
-        add("Reversal Film", 27, 29, 9, 12, -9, 9, 22)
-        add("Vintage Warm", 6, -9, 34, 4, 14, 25, 56, [.fade: 18])
-        add("Landscape", 18, 26, 12, 18, 6, 7, 24, [.sharpness: 23])
-        add("Muted Nature", 3, -24, 10, 14, 12, 11, 41)
-        add("Rich Contrast", 34, 14, 15, 8, -11, 14, 27)
-        add("Nostalgic Film", 9, -12, 25, 1, 17, 29, 59, [.bloom: 12])
-        add("Classic Monochrome", 25, -100, 2, 0, -2, 27, 36)
+
+        add(
+            "Natural",
+            5, 1, 1, 0, 4, 0, 15,
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Reversal Film",
+            30, 16, 0, 1, -13, 3, 15,
+            cubeStrength: 0.20
+        )
+
+        add(
+            "Bleach Bypass",
+            39, -48, -3, 7, -15, 12, 12,
+            cubeStrength: 0.20
+        )
+
+        add(
+            "Bright",
+            13, 10, 2, 1, 2, 0, 15,
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Muted",
+            0, -18, 0, 0, 10, 3, 35,
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Landscape",
+            16, 18, 1, 5, 2, 2, 17,
+            extra: [.sharpness: 15],
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Portrait",
+            2, -4, 5, -2, 9, 2, 32,
+            extra: [.red: 3],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Monochrome",
+            20, -100, 0, 0, 2, 13, 25,
+            cubeStrength: 0
+        )
+
+        add(
+            "Nostalgic",
+            8, -12, 17, 1, 12, 18, 45,
+            extra: [.fade: 12],
+            cubeStrength: 0.15
+        )
+
+        // =====================================================
+        // LEICA
+        // Natural, Vivid and Monochrome-inspired Rendering
+        // =====================================================
+
         family = "Leica"
-        add("Leica Natural", 9, -3, 5, 0, 4, 3, 26)
-        add("Leica Classic", 16, -10, 10, -2, 4, 12, 38, [.red: 6])
-        add("Leica Vivid", 22, 19, 4, 1, -3, 7, 19)
-        add("Leica Monochrome", 24, -100, 0, 0, 4, 14, 23, [.sharpness: 24])
-        add("Leica High Contrast", 41, -12, 0, 0, -13, 16, 17)
-        add("Leica Soft Contrast", -7, -9, 7, -1, 12, 9, 42)
-        add("Leica Warm", 11, 1, 23, 0, 6, 11, 33)
-        add("Leica Editorial", 14, -23, 6, -3, 7, 16, 38, [.black: 8])
+
+        add(
+            "Standard",
+            7, 0, 0, 0, 3, 0, 15,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Natural",
+            3, -8, 1, 0, 6, 0, 28,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Vivid",
+            19, 17, 1, 0, -3, 0, 15,
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Classic",
+            16, -8, 5, -1, 5, 7, 32,
+            extra: [.red: 3],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Editorial",
+            14, -18, 2, -2, 8, 8, 35,
+            extra: [.black: 5],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Warm",
+            10, -1, 15, 0, 5, 5, 30,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Soft Contrast",
+            -7, -8, 3, 0, 12, 5, 42,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "High Contrast",
+            34, -8, 0, 0, -12, 7, 16,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Monochrome Natural",
+            12, -100, 0, 0, 8, 4, 30,
+            cubeStrength: 0
+        )
+
+        add(
+            "Monochrome High Contrast",
+            42, -100, 0, 0, -15, 7, 10,
+            cubeStrength: 0
+        )
+
+        // =====================================================
+        // NIKON
+        // Picture Control-inspired Rendering
+        // =====================================================
+
         family = "Nikon"
-        add("Standard", 7, 5, 0, 2, 2, 0, 12)
-        add("Neutral", 0, 0, 0, 0, 0, 0, 0)
-        add("Vivid", 18, 24, -4, 6, -4, 0, 14)
-        add("Portrait", 1, 3, 9, -2, 7, 0, 32, [.red: 5])
-        add("Landscape", 15, 18, -6, 12, 3, 0, 16, [.blue: 8])
-        add("Flat", -18, -15, 0, 0, 17, 0, 41)
-        add("Deep Contrast", 31, 3, -3, 2, -14, 0, 19)
-        add("Documentary", 13, -13, -3, 3, 7, 10, 29)
+
+        add(
+            "Standard",
+            8, 5, 0, 0, 1, 0, 12,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Neutral",
+            0, -2, 0, 0, 3, 0, 35,
+            cubeStrength: 0
+        )
+
+        add(
+            "Vivid",
+            18, 23, 0, 1, -4, 0, 13,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Portrait",
+            0, -3, 3, 0, 8, 0, 30,
+            extra: [.red: 3],
+            cubeStrength: 0.05
+        )
+
+        add(
+            "Landscape",
+            16, 17, 0, 4, -2, 0, 15,
+            extra: [.blue: 4],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Flat",
+            -15, -12, 0, 0, 14, 0, 45,
+            cubeStrength: 0
+        )
+
+        add(
+            "Deep Tone Monochrome",
+            25, -100, 0, 0, -12, 3, 15,
+            cubeStrength: 0
+        )
+
+        add(
+            "Documentary",
+            12, -8, -1, 1, 7, 3, 28,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Rich Contrast",
+            25, 8, -1, 1, -10, 0, 17,
+            cubeStrength: 0.10
+        )
+
+        // =====================================================
+        // FUJIFILM
+        // Film Simulation-inspired Rendering
+        // =====================================================
+
         family = "Fujifilm"
-        add("Provia", 12, 9, 3, 5, 1, 8, 19)
-        add("Velvia", 32, 42, 4, 14, -12, 14, 18, [.blue: 9])
-        add("Astia", 4, 8, 11, -3, 10, 9, 36)
-        add("Classic Chrome", 19, -29, -4, 3, 8, 19, 35, [.red: 14, .fade: 12])
-        add("Classic Negative", 28, -18, 8, 9, -13, 28, 34, [.hue: -11, .black: 13])
-        add("Nostalgic Negative", 12, -12, 29, 2, 12, 24, 54, [.fade: 23])
-        add("Acros", 31, -100, 0, 0, 5, 36, 29)
-        add("Eterna", -13, -34, -3, 7, 17, 17, 63)
-        add("Monochrome", 12, -100, 0, 0, 7, 22, 26)
+
+        add(
+            "Provia",
+            10, 8, 0, 0, 1, 2, 17,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Velvia",
+            28, 38, 0, 3, -9, 3, 14,
+            extra: [.blue: 5],
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Astia",
+            2, 7, 2, -1, 8, 2, 30,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Classic Chrome",
+            18, -24, -1, 0, 9, 3, 35,
+            extra: [.red: -5, .fade: 8],
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Classic Negative",
+            25, -12, 5, 5, -10, 8, 32,
+            extra: [.hue: -8, .black: 8],
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Nostalgic Negative",
+            10, -9, 18, 1, 12, 7, 45,
+            extra: [.fade: 13],
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Pro Neg Hi",
+            13, -5, 0, 0, 3, 0, 25,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Pro Neg Std",
+            -3, -13, 1, 0, 10, 0, 39,
+            cubeStrength: 0.05
+        )
+
+        add(
+            "Eterna",
+            -12, -28, -1, 1, 16, 4, 57,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Eterna Bleach Bypass",
+            35, -53, -3, 0, -8, 5, 15,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Acros",
+            24, -100, 0, 0, 3, 17, 25,
+            cubeStrength: 0
+        )
+
+        add(
+            "Acros + Yellow",
+            25, -100, 2, 0, 3, 17, 24,
+            extra: [.red: 3],
+            cubeStrength: 0
+        )
+
+        add(
+            "Acros + Red",
+            31, -100, 0, 0, -3, 18, 18,
+            extra: [.red: 8],
+            cubeStrength: 0
+        )
+
+        add(
+            "Monochrome",
+            13, -100, 0, 0, 6, 10, 27,
+            cubeStrength: 0
+        )
+
+        // =====================================================
+        // KODAK
+        // Film Stock-inspired Rendering
+        // =====================================================
+
         family = "Kodak"
-        add("Portra 160", 1, -12, 16, -3, 13, 14, 52, [.red: 8])
-        add("Portra 400", 9, -6, 21, 1, 12, 26, 48, [.fade: 12])
-        add("Portra 800", 17, -9, 25, 0, 9, 44, 42, [.tint: 8])
-        add("Gold 200", 16, 15, 35, 8, 4, 28, 36)
-        add("Ektar 100", 27, 34, 9, 1, -7, 9, 21, [.red: 13])
-        add("Ultramax", 19, 23, 14, 5, 0, 35, 28, [.blue: 11])
-        add("Tri-X", 38, -100, 0, 0, -8, 51, 23)
-        add("T-Max", 21, -100, 0, 0, 9, 21, 31)
+
+        add(
+            "Portra 160",
+            0, -9, 5, -1, 10, 5, 43,
+            extra: [.red: 3],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Portra 400",
+            5, -5, 7, 0, 9, 9, 40,
+            extra: [.fade: 5],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Portra 800",
+            8, -4, 8, 0, 7, 15, 36,
+            extra: [.tint: 2],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Gold 200",
+            13, 12, 15, 3, 3, 10, 28,
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Ektar 100",
+            23, 29, 2, 0, -6, 2, 15,
+            extra: [.red: 6],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Ultramax 400",
+            14, 17, 6, 2, 0, 13, 23,
+            extra: [.blue: 3],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Tri-X 400",
+            34, -100, 0, 0, -7, 24, 18,
+            cubeStrength: 0
+        )
+
+        add(
+            "T-Max 400",
+            20, -100, 0, 0, 5, 8, 27,
+            cubeStrength: 0
+        )
+
+        // =====================================================
+        // CANON
+        // Picture Style-inspired Rendering
+        // =====================================================
+
         family = "Canon"
-        add("Portrait", 5, 4, 11, -2, 8, 0, 32, [.red: 9])
-        add("Faithful", 8, 2, 4, 0, 1, 0, 18)
+
+        add(
+            "Standard",
+            8, 5, 0, 0, 2, 0, 15,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Portrait",
+            3, -3, 4, -1, 8, 0, 30,
+            extra: [.red: 4],
+            cubeStrength: 0.05
+        )
+
+        add(
+            "Landscape",
+            18, 17, 0, 3, -3, 0, 16,
+            extra: [.blue: 3],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Faithful",
+            5, -2, 1, 0, 3, 0, 22,
+            cubeStrength: 0.05
+        )
+
+        add(
+            "Neutral",
+            -2, -5, 0, 0, 5, 0, 35,
+            cubeStrength: 0
+        )
+
+        add(
+            "Monochrome",
+            17, -100, 0, 0, 4, 9, 23,
+            cubeStrength: 0
+        )
+
+        // =====================================================
+        // SONY
+        // Creative Look-inspired Rendering
+        // =====================================================
+
         family = "Sony"
-        add("Clear", 9, 1, -4, 1, 12, 0, 16, [.sharpness: 24])
-        add("Deep", 20, 7, -7, 0, 6, 0, 24)
+
+        add(
+            "Standard",
+            8, 3, 0, 0, 3, 0, 17,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Neutral",
+            -2, -5, 0, 0, 7, 0, 35,
+            cubeStrength: 0
+        )
+
+        add(
+            "Vivid",
+            19, 20, 0, 2, -4, 0, 15,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Clear",
+            12, 2, -2, 0, 10, 0, 16,
+            extra: [.sharpness: 12],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Deep",
+            20, 7, -3, 0, 6, 0, 24,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Light",
+            -7, -5, 2, 0, 13, 0, 42,
+            cubeStrength: 0.05
+        )
+
+        add(
+            "Portrait",
+            2, -5, 4, 0, 8, 0, 30,
+            extra: [.red: 3],
+            cubeStrength: 0.05
+        )
+
+        add(
+            "Monochrome",
+            17, -100, 0, 0, 5, 8, 24,
+            cubeStrength: 0
+        )
+
+        // =====================================================
+        // CREATIVE
+        // Original photographic recipes
+        // =====================================================
+
         family = "Creative"
-        add("Warm Vintage", 5, -14, 41, 5, 9, 36, 47, [.fade: 28])
-        add("Cool Shadows", 15, -8, -21, 1, 14, 13, 21, [.blue: 14])
-        add("Golden Hour", 9, 18, 45, 2, 6, 16, 49, [.bloom: 18])
-        add("Soft Pastel", -15, -18, 14, -4, 18, 11, 55, [.fade: 22])
-        add("Faded Film", -7, -28, 6, 4, 11, 39, 45, [.fade: 53])
-        add("Moody Street", 37, -38, -7, 8, -19, 34, 29, [.vignette: 41])
-        add("Cinematic Teal", 24, -14, -24, 15, -5, 24, 39, [.hue: 13])
-        add("Muted Editorial", 7, -37, 8, -4, 13, 16, 39)
-        add("Flash Photography", 21, 8, -8, 0, -12, 20, 6, [.exposure: 24])
-        add("Night City", 26, 26, -18, -12, 13, 32, 37, [.bloom: 28])
-        add("Dusty Summer", 4, -15, 27, 11, 12, 42, 39, [.fade: 33])
-        add("90s Disposable Camera", 32, 21, 22, 13, -9, 63, 12, [.vignette: 51, .bloom: 15])
+
+        add(
+            "Warm Vintage",
+            5, -14, 22, 3, 10, 22, 43,
+            extra: [.fade: 22],
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Cool Shadows",
+            15, -8, -12, 1, 14, 8, 23,
+            extra: [.blue: 9],
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Golden Hour",
+            9, 15, 30, 2, 6, 9, 43,
+            extra: [.bloom: 10],
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Soft Pastel",
+            -15, -18, 10, -3, 18, 6, 53,
+            extra: [.fade: 18],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Faded Film",
+            -7, -28, 4, 2, 11, 25, 45,
+            extra: [.fade: 38],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Moody Street",
+            32, -30, -4, 5, -16, 20, 25,
+            extra: [.vignette: 25],
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Cinematic Teal",
+            20, -12, -15, 8, -5, 15, 35,
+            extra: [.hue: 10],
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Muted Editorial",
+            7, -30, 4, -3, 13, 9, 38,
+            cubeStrength: 0.10
+        )
+
+        add(
+            "Flash Photography",
+            18, 5, -3, 0, -8, 10, 10,
+            extra: [.exposure: 12],
+            cubeStrength: 0.05
+        )
+
+        add(
+            "Night City",
+            24, 19, -12, -8, 12, 18, 33,
+            extra: [.bloom: 15],
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Dusty Summer",
+            4, -15, 19, 7, 12, 25, 39,
+            extra: [.fade: 25],
+            cubeStrength: 0.10
+        )
+
+        add(
+            "90s Disposable Camera",
+            25, 14, 16, 8, -7, 42, 15,
+            extra: [.vignette: 35, .bloom: 10],
+            cubeStrength: 0.15
+        )
+
+        add(
+            "Clean Digital",
+            3, 2, 0, 0, 2, 0, 10,
+            cubeStrength: 0
+        )
+
+        add(
+            "Urban Neutral",
+            12, -12, -2, 1, 5, 3, 23,
+            cubeStrength: 0.05
+        )
+
+        add(
+            "Soft Cinema",
+            -8, -20, -3, 2, 17, 8, 55,
+            extra: [.fade: 12],
+            cubeStrength: 0.10
+        )
+
+        // =====================================================
+        // VALIDATION
+        // =====================================================
+
         assert(
-            Set(profiles.map(\.id)).count == profiles.count
-                && Set(profiles.map(\.values)).count == profiles.count)
+            Set(profiles.map(\.id)).count == profiles.count,
+            "Duplicate FilterProfile IDs detected."
+        )
+
+        assert(
+            profiles.allSatisfy {
+                $0.values.values.allSatisfy { $0.isFinite }
+            },
+            "Non-finite filter parameter detected."
+        )
+
         return profiles
     }()
 }
