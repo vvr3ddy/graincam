@@ -72,6 +72,7 @@ import UIKit
             recipe, owner: self, diagnostics: histogram || panel == .exposure, zebra: zebra, peaking: peaking)
     }
     var error: String?
+    var captureTick = 0
     var busy = false
     var recording = false
     var finishing = false
@@ -158,6 +159,7 @@ import UIKit
         if UserDefaults.standard.bool(forKey: "haptics") {
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         }
+        captureTick += 1
         busy = true
         let request = CaptureRequest(recipe: recipe, mode: mode, location: geotags.coordinate)
         camera.queue.async { [camera] in camera.capture(request) }

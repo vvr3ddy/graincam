@@ -16,6 +16,12 @@ struct Preferences: View {
     @AppStorage("movieAudio") private var movieAudio = false
     @AppStorage("original") private var original = false
     @AppStorage("processed") private var processed = false
+    @AppStorage("showISO") private var showISO = false
+    @AppStorage("showTime") private var showTime = false
+    @AppStorage("showEV") private var showEV = false
+    @AppStorage("showFocal") private var showFocal = false
+    @AppStorage("showWB") private var showWB = false
+    @AppStorage("showHistogram") private var showHistogram = false
     let dismiss: () -> Void
     var body: some View {
         NavigationStack {
@@ -40,6 +46,14 @@ struct Preferences: View {
                             Text(studio.limits.lenses[id] ?? id).tag(id)
                         }
                     }
+                }
+                Section("Finder information") {
+                    Toggle("ISO",isOn:$showISO)
+                    Toggle("Shutter speed",isOn:$showTime)
+                    Toggle("Exposure compensation",isOn:$showEV)
+                    Toggle("Equivalent focal length",isOn:$showFocal)
+                    Toggle("White balance",isOn:$showWB)
+                    Toggle("Histogram",isOn:$showHistogram)
                 }
                 Section("Camera") {
                     if studio.limits.heif { Toggle("HEIF original", isOn: $heif) }

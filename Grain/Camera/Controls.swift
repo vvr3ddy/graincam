@@ -200,18 +200,7 @@ struct ProPanel: View {
             VStack(spacing: 10) {
                 Text([studio.readings.iso,studio.readings.shutter,studio.readings.bias].joined(separator:"   ")).monospacedDigit()
                 HStack {
-                    Canvas { context, size in
-                        let bins = studio.bins
-                        let maximum = Double(max(1, bins.max() ?? 1))
-                        let width = size.width / 64
-                        for (index, count) in bins.enumerated() {
-                            let height = size.height * sqrt(Double(count) / maximum)
-                            let bar = CGRect(
-                                x: CGFloat(index) * width, y: size.height - height, width: width,
-                                height: height)
-                            context.fill(Path(bar), with: .color(.white))
-                        }
-                    }.frame(height: 36).accessibilityLabel("Luminance histogram")
+                    Histogram(bins:studio.bins).frame(height:36)
                     if Engine.guides != nil {
                         Toggle("Zebra", isOn: $studio.zebra)
                         Toggle("Peaking", isOn: $studio.peaking)
@@ -257,5 +246,22 @@ func dial(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double
         Text(title).frame(width: 72, alignment: .leading)
         Slider(value: value, in: range).accessibilityLabel(title)
         Text(display ?? String(format: "%.2f", value.wrappedValue)).monospacedDigit().frame(minWidth: 58)
+    }
+}
+struct Histogram: View {
+    let bins:[Int]
+    var body:some View {
+                    Canvas { context, size in
+                        
+                        let maximum = Double(max(1, bins.max() ?? 1))
+                        let width = size.width / 64
+                        for (index, count) in bins.enumerated() {
+                            let height = size.height * sqrt(Double(count) / maximum)
+                            let bar = CGRect(
+                                x: CGFloat(index) * width, y: size.height - height, width: width,
+                                height: height)
+                            context.fill(Path(bar), with: .color(.white))
+                        }
+                    }.accessibilityLabel("Luminance histogram")
     }
 }

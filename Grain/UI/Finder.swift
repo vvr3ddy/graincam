@@ -4,143 +4,302 @@ enum FinderPanel { case grading, exposure, settings }
 
 struct Finder: View {
     @Environment(\.scenePhase) private var phase
-    @State private var studio = Studio()
+    @State var studio = Studio()
     @State private var roll = false
     @State private var opening: UUID?
     @AppStorage("geotag") private var geotag = false
-    @AppStorage("grid") private var grid = true
+    @AppStorage("showHistogram") private var histogram = false
 
     var body: some View {
-        // Only the window proposes a size to the preview. No controls are its layout siblings.
-        Color.black
-            .overlay {
-                Composition(studio:studio)
-                    .padding(.top,48).padding(.bottom,118)
-                    .clipped()
-                    .allowsHitTesting(studio.ready)
+        GeometryReader { geometry in
+            let size = geometry.size
+            let deck = min(322,max(216,size.width*0.365))
+            HStack(spacing:0) {
+                ShootingDisplay(studio:studio)
+                    .frame(width:size.width-deck,height:size.height).clipped()
+                CameraDeck(studio:studio) { last in
+                    opening = last ? studio.shots.first?.id:nil
+                    roll = true
+                }.frame(width:deck,height:size.height).background(Color.charcoal)
             }
-            .overlay(alignment:.top) { header }
-            .overlay {
-                if studio.countdown > 0 {
-                    Text(String(studio.countdown)).font(.largeTitle.monospacedDigit())
-                }
-            }
-            .overlay(alignment:.bottom) { dock }
-            .background(.black)
-            .ignoresSafeArea(.keyboard)
-            .onChange(of:phase == .active && !roll,initial:true) { _,active in studio.activate(active) }
-            .onChange(of:geotag) { _,enabled in studio.geotags.enable(enabled && studio.active) }
-            .task { await studio.load() }
-            .sheet(isPresented:$roll) {
-                Gallery(studio:studio,opening:opening).presentationDragIndicator(.visible)
-            }
-            .alert("Camera",isPresented:Binding(get:{studio.error != nil},set:{if !$0 {studio.error = nil}})) {
-                Button("Settings") { UIApplication.shared.open(URL(string:UIApplication.openSettingsURLString)!) }
-                Button("Close",role:.cancel) {}
-            } message: { Text(studio.error ?? "") }
-    }
-    private var header: some View {
-        HStack(spacing:0) {
-            if studio.limits.flash {
-                Icon("Flash",studio.controls.flash ? "bolt.fill":"bolt.slash") { studio.controls.flash.toggle() }
-                    .foregroundStyle(studio.controls.flash ? Color.signal:.white)
-            }
-            Icon("Grid",grid ? "grid":"grid.circle") { grid.toggle() }
-                .foregroundStyle(grid ? Color.signal:.white)
-            Spacer(minLength:4)
-            Button { studio.toggle(.grading) } label: {
-                HStack(spacing:5) {
-                    Image(systemName:"camera.filters")
-                    Text(studio.recipe.profile.name).lineLimit(1).minimumScaleFactor(0.72)
-                }.font(.subheadline.weight(.medium)).padding(.horizontal,12).frame(height:34)
-                    .background(.white.opacity(0.1),in:Capsule())
-            }.foregroundStyle(studio.panel == .grading ? Color.signal:.white)
-            Spacer(minLength:4)
-            Icon("Exposure controls","slider.horizontal.3") { studio.toggle(.exposure) }
-                .foregroundStyle(studio.panel == .exposure ? Color.signal:.white)
-            Icon("Settings","gearshape") { studio.toggle(.settings) }
-        }.padding(.horizontal,6).tint(.white).frame(height:48)
-    }
-    private var dock: some View {
-        GeometryReader { size in
-            VStack(spacing:0) {
-                Spacer(minLength:0)
-                if studio.panel != .settings {
-                    zoomBar.frame(height:44)
-                }
+            .overlay(alignment:.bottomLeading) {
                 if let panel = studio.panel {
-                    CameraDrawer(panel:panel,available:size.size.height-180,dismiss:{ studio.panel = nil }) {
+                    let settings = panel == .settings
+                    CameraDrawer(panel:panel,available:size.height-8,dismiss:{studio.panel = nil}) {
                         switch panel {
                         case .grading: GradePanel(studio:studio)
                         case .exposure: ProPanel(studio:studio)
                         case .settings: Preferences(studio:studio) { studio.panel = nil }
                         }
-                    }.id(panel).transition(.move(edge:.bottom).combined(with:.opacity))
+                    }.frame(width:settings ? min(430,size.width-deck) : size.width-deck)
+                        .id(panel).transition(.move(edge:.bottom).combined(with:.opacity))
                 }
-                shutterRow
-            }.animation(.snappy(duration:0.24),value:studio.panel)
-        }
-    }
-    private var zoomBar: some View {
-        HStack {
-            Menu {
-                Picker("Mode",selection:$studio.mode) {
-                    ForEach(studio.modes,id:\.self) { Text($0.rawValue).tag($0) }
-                }
-                Menu("Aspect") {
-                    ForEach([0.0,1,1.5,16.0/9],id:\.self) { ratio in
-                        Button(aspectName(ratio)) { studio.mode = .photo; studio.recipe.aspect = ratio }
-                    }
-                }
-                Menu("Timer") {
-                    ForEach([0,3,10],id:\.self) { seconds in
-                        Button(seconds == 0 ? "Off":"\(seconds) s") { studio.delay = seconds }
-                    }
-                    Button("Three shots") { studio.delay = -1 }
-                }
-            } label: {
-                HStack(spacing:4) {
-                    Text(studio.mode.rawValue)
-                    if studio.delay != 0 { Image(systemName:"timer") }
-                    Image(systemName:"chevron.down").font(.caption2)
-                }.frame(height:44)
-            }
-            Spacer()
-            Menu(String(format:"%.1f×",studio.controls.zoom)) {
-                ForEach(studio.limits.lenses.keys.sorted(),id:\.self) { id in
-                    Button(studio.limits.lenses[id] ?? id) {
-                        studio.camera.queue.async { [camera = studio.camera] in camera.change(id) }
-                    }
-                }
-            }
-        }.padding(.horizontal,18).font(.subheadline.weight(.medium)).tint(.white)
-    }
-    private var shutterRow: some View {
-        HStack {
-            Button {
-                opening = studio.shots.first?.id
-                roll = true
-            } label: {
-                Color.charcoal.frame(width:48,height:48).overlay {
-                    if let shot = studio.shots.first {
-                        PhotoImage(url:shot.developed,pixels:160).scaledToFill().id(shot.revision)
-                    } else { Image(systemName:"photo") }
-                }.clipShape(RoundedRectangle(cornerRadius:10))
-            }.accessibilityLabel("Last photograph").contextMenu {
-                Button("Open Roll") { opening = nil; roll = true }
-            }
-            Spacer()
-            Button { studio.trigger() } label: {
-                Circle().fill(.white).padding(5).overlay(Circle().strokeBorder(.white,lineWidth:2.5))
-                    .frame(width:70,height:70)
-                    .scaleEffect(studio.busy ? 0.9:1).animation(.snappy,value:studio.busy)
-            }.accessibilityLabel("Take photo").disabled(studio.busy || !studio.ready || studio.countdown > 0)
-            Spacer()
-            Icon("Roll","square.grid.2x2") { opening = nil; roll = true }.frame(width:48)
-        }.frame(height:82).padding(.horizontal,24).background(.black).tint(.white)
+            }.animation(.snappy(duration:0.22),value:studio.panel)
+        }.background(.black).ignoresSafeArea(.keyboard).statusBarHidden()
+        .onChange(of:phase == .active && !roll,initial:true) { _,active in studio.activate(active) }
+        .onChange(of:geotag) { _,enabled in studio.geotags.enable(enabled && studio.active) }
+        .onChange(of:histogram,initial:true) { _,enabled in studio.histogram = enabled }
+        .task { await studio.load() }
+        .sheet(isPresented:$roll) { Gallery(studio:studio,opening:opening).presentationDragIndicator(.visible) }
+        .alert("Camera",isPresented:Binding(get:{studio.error != nil},set:{if !$0 {studio.error = nil}})) {
+            Button("Settings") { UIApplication.shared.open(URL(string:UIApplication.openSettingsURLString)!) }
+            Button("Close",role:.cancel) {}
+        } message: { Text(studio.error ?? "") }
     }
 }
 
+private struct ShootingDisplay: View {
+    @Bindable var studio:Studio
+    @AppStorage("showISO") private var iso = false
+    @AppStorage("showTime") private var time = false
+    @AppStorage("showEV") private var ev = false
+    @AppStorage("showFocal") private var focal = false
+    @AppStorage("showWB") private var white = false
+    @State private var flash = false
+    var body:some View {
+        Color.black
+            .overlay {
+                Composition(studio:studio)
+                    .padding(.bottom,44).clipped()
+                    .overlay { if flash { Color.white.opacity(0.21).allowsHitTesting(false) } }
+                    .task(id:studio.captureTick) {
+                        guard studio.captureTick > 0 else { return }
+                        flash = true
+                        try? await Task.sleep(for:.milliseconds(55))
+                        withAnimation(.easeOut(duration:0.12)) { flash = false }
+                    }
+            }
+            .overlay(alignment:.top) { topBar }
+            .overlay(alignment:.leading) { modes.padding(.bottom,24) }
+            .overlay(alignment:.bottom) { infoBar }
+            .overlay {
+                if studio.countdown > 0 { Text(String(studio.countdown)).font(.largeTitle.monospacedDigit()) }
+            }
+            .overlay(alignment:.bottomTrailing) {
+                if studio.histogram { Histogram(bins:studio.bins).frame(width:112,height:44).padding(6).background(.black.opacity(0.6)).padding(.bottom,50) }
+            }
+            .font(.caption.weight(.medium)).monospacedDigit().tint(.white)
+    }
+    private var topBar:some View {
+        HStack(spacing:10) {
+            Menu(studio.mode.rawValue) {
+                ForEach(studio.modes,id:\.self) { mode in Button(mode.rawValue) { studio.mode = mode } }
+            }.disabled(studio.recording)
+            Menu(aspectName(studio.recipe.aspect)) {
+                ForEach([0.0,1,1.5,16.0/9],id:\.self) { ratio in
+                    Button(aspectName(ratio)) { studio.mode = .photo; studio.recipe.aspect = ratio }
+                }
+            }.disabled(studio.recording)
+            Spacer(minLength:0)
+            if studio.recording {
+                Label(studio.finishing ? "Saving":"REC",systemImage:"circle.fill").foregroundStyle(.red)
+            }
+            ZoomControls(studio:studio)
+        }.padding(.horizontal,10).frame(height:40).background(.black.opacity(0.5))
+    }
+    private var modes:some View {
+        VStack(spacing:0) {
+            Button("P") {
+                studio.mode = .photo
+                studio.controls.locked = false
+                studio.controls.holdExposure = false
+                studio.controls.manual = false
+            }.frame(width:44,height:42).accessibilityLabel("Automatic exposure")
+            .foregroundStyle(!studio.controls.manual && studio.mode == .photo ? Color.signal:.white)
+            if studio.limits.time != nil {
+                Button("M") {
+                    studio.controls.locked = false
+                    studio.controls.holdExposure = false
+                    studio.controls.manual = true
+                    studio.toggle(.exposure)
+                }.frame(width:44,height:42).accessibilityLabel("Manual exposure")
+                .foregroundStyle(studio.controls.manual ? Color.signal:.white)
+            }
+            Icon("Looks","camera.filters") { studio.toggle(.grading) }
+        }.font(.headline).background(.black.opacity(0.58),in:Capsule()).padding(.leading,6)
+            .disabled(studio.recording && studio.mode != .photo)
+    }
+    private var infoBar: some View {
+        HStack(spacing:10) {
+            Button { studio.toggle(.grading) } label: {
+                Label(studio.recipe.profile.name,systemImage:"camera.filters").lineLimit(1).frame(height:44)
+            }
+            Spacer(minLength:0)
+            ScrollView(.horizontal) {
+                HStack(spacing:12) {
+                    if time { Text(studio.readings.shutter) }
+                    if iso { Text(studio.readings.iso) }
+                    if focal { Text(studio.readings.focal) }
+                    if white { Text(studio.readings.balance) }
+                    if ev { Text(studio.readings.bias) }
+                }.frame(height:44)
+            }.scrollIndicators(.hidden).defaultScrollAnchor(.trailing)
+            Icon("Exposure controls","plusminus") { studio.toggle(.exposure) }
+        }.padding(.leading,12).frame(height:44).background(.black)
+    }
+}
+
+private struct ZoomControls:View {
+    let studio:Studio
+    var body:some View {
+        let l = studio.limits
+        let current = studio.readings.zoom
+        HStack(spacing:6) {
+            ForEach(Array(l.presets.prefix(4)),id:\.self) { value in
+                Button(l.label(value)) { studio.controls.zoom = value }
+                    .frame(minWidth:32,minHeight:38)
+                    .foregroundStyle(abs(current-value)<0.03 ? Color.signal:.white)
+            }
+            Menu {
+                Section("Camera input") {
+                    ForEach(l.lenses.keys.sorted(),id:\.self) { id in
+                        Button { studio.switchLens(id) } label: {
+                            if studio.lens == id { Label(l.lenses[id] ?? id,systemImage:"checkmark") }
+                            else { Text(l.lenses[id] ?? id) }
+                        }.disabled(studio.recording)
+                    }
+                }
+                Section("Zoom · " + l.label(l.zoom.lowerBound) + " – " + l.label(l.zoom.upperBound)) {
+                    ForEach(l.presets,id:\.self) { value in Button(l.label(value)) { studio.controls.zoom = value } }
+                    Button("Fine adjustment") { studio.toggle(.exposure) }
+                }
+            } label: {
+                HStack(spacing:4) {
+                    Image(systemName:"camera.aperture")
+                    if !l.presets.contains(where:{abs(current-$0)<0.03}) { Text(l.label(current)) }
+                }.frame(minWidth:32,minHeight:38)
+            }.accessibilityLabel("Lens and zoom " + l.label(current))
+        }.fixedSize()
+    }
+}
+
+private struct CameraDeck: View {
+    @Bindable var studio:Studio
+    let gallery:(Bool) -> Void
+    @AppStorage("grid") private var grid = true
+    var body:some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let diameter = min(width*0.62,geometry.size.height-166)
+            VStack(spacing:6) {
+                SpeedSelector(studio:studio).frame(height:66)
+                HStack {
+                    Button("AF-ON") {
+                        studio.controls.manualFocus = false
+                        studio.focus(.init(x:0.5,y:0.5),focusOnly:true)
+                    }.disabled(!studio.limits.canFocus || studio.controls.locked)
+                    Button("AEL") { studio.controls.holdExposure.toggle() }
+                        .foregroundStyle(studio.controls.holdExposure ? Color.signal:.white)
+                        .disabled(!studio.limits.canHoldExposure || studio.controls.manual || studio.controls.locked)
+                }.buttonStyle(DeckKey())
+                HStack(spacing:0) {
+                    if studio.limits.flash {
+                        Icon("Flash",studio.controls.flash ? "bolt.fill":"bolt.slash") { studio.controls.flash.toggle() }
+                    }
+                    Icon("Grid","grid") { grid.toggle() }.foregroundStyle(grid ? Color.signal:.white)
+                    Spacer(minLength:0)
+                    Icon("Grading","camera.filters") { studio.toggle(.grading) }
+                    Icon("Advanced controls","slider.horizontal.3") { studio.toggle(.exposure) }
+                    Icon("Settings","gearshape") { studio.toggle(.settings) }
+                }.frame(height:38)
+                Spacer(minLength:0)
+                HStack(spacing:4) {
+                    wheel(diameter)
+                    Spacer(minLength:0)
+                    VStack(spacing:6) {
+                        Menu {
+                            Button("Automatic") { studio.controls.balanced = false }
+                            if studio.limits.balance {
+                                Button("Manual temperature and tint") { studio.controls.balanced = true; studio.panel = .exposure }
+                            }
+                        } label: {
+                            Text(studio.controls.balanced ? "WB":"AWB").font(.caption.bold())
+                            .frame(width:48,height:44).background(.white.opacity(0.08),in:Circle())
+                        }.disabled(!studio.limits.balance)
+                        Button { studio.toggleMovie() } label: {
+                            ZStack {
+                                Circle().fill(.black.opacity(0.45)).overlay(Circle().strokeBorder(.white.opacity(0.22)))
+                                RoundedRectangle(cornerRadius:studio.recording ? 4:16).fill(.red)
+                                    .frame(width:studio.recording ? 18:24,height:studio.recording ? 18:24)
+                            }.frame(width:min(70,width*0.25),height:min(70,width*0.25))
+                        }.disabled(!studio.ready || studio.finishing || (studio.busy && !studio.recording))
+                            .accessibilityLabel(studio.recording ? "Stop recording":"Record video")
+                    }
+                }
+            }.padding(10).frame(width:width,height:geometry.size.height)
+                .font(.subheadline.weight(.medium)).tint(.white)
+        }
+    }
+    private func wheel(_ diameter:CGFloat) -> some View {
+        ZStack {
+            Circle().fill(.white.opacity(0.055)).overlay(Circle().strokeBorder(.white.opacity(0.14)))
+            VStack(spacing:0) {
+                Button { studio.toggle(.settings) } label: {
+                    VStack(spacing:1) { Image(systemName:"arrowtriangle.up.fill"); Text("MENU").font(.caption2) }.frame(width:60,height:40)
+                }
+                Spacer(minLength:0)
+                Button { gallery(true) } label: {
+                    HStack(spacing:4) {
+                        if let shot = studio.shots.first {
+                            PhotoImage(url:shot.developed,pixels:96).scaledToFill().frame(width:26,height:26).clipShape(RoundedRectangle(cornerRadius:5))
+                        }
+                        Image(systemName:"arrowtriangle.down.fill")
+                    }.frame(width:64,height:42)
+                }.accessibilityLabel("Albums and last photograph").disabled(studio.recording)
+                .contextMenu { Button("Albums") { gallery(false) } }
+            }
+            HStack(spacing:0) {
+                Menu {
+                    ForEach([0,3,10],id:\.self) { seconds in
+                        Button(seconds == 0 ? "Timer off":"\(seconds) seconds") { studio.delay = seconds }
+                    }
+                    Button("Three shots") { studio.delay = -1 }
+                } label: { Image(systemName:"timer").frame(width:42,height:44).foregroundStyle(studio.delay == 0 ? Color.white:Color.signal) }
+                Spacer(minLength:0)
+                if let id = studio.limits.opposite {
+                    Icon("Switch cameras","arrow.triangle.2.circlepath.camera") { studio.switchLens(id) }
+                        .disabled(studio.busy || studio.recording)
+                }
+            }
+            Button { studio.trigger() } label: {
+                Circle().fill(.white).padding(4).overlay(Circle().strokeBorder(.white,lineWidth:2))
+                    .frame(width:min(64,diameter*0.39),height:min(64,diameter*0.39))
+                    .scaleEffect(studio.busy ? 0.88:1).animation(.snappy,value:studio.busy)
+            }.accessibilityLabel("Take photo").disabled(!studio.ready || studio.busy || studio.countdown > 0)
+        }.frame(width:diameter,height:diameter)
+    }
+}
+private struct DeckKey:ButtonStyle {
+    func makeBody(configuration:Configuration) -> some View {
+        configuration.label.frame(maxWidth:.infinity,minHeight:38)
+            .background(.white.opacity(configuration.isPressed ? 0.22:0.09),in:RoundedRectangle(cornerRadius:7))
+    }
+}
+private struct SpeedSelector:View {
+    let studio:Studio
+    private func step(_ factor:Double) {
+        guard let range = studio.limits.time else { return }
+        studio.controls.manual = true
+        studio.controls.time = max(range.lowerBound,min(range.upperBound,studio.controls.time*factor))
+    }
+    var body:some View {
+        let time = studio.controls.time
+        let factor = pow(2.0,1.0/3.0)
+        VStack(spacing:1) {
+            Text("SHUTTER SPEED").font(.caption2).foregroundStyle(.secondary)
+            HStack(spacing:0) {
+                Icon("Faster","chevron.left") { step(1/factor) }
+                Spacer(minLength:0)
+                Button(studio.controls.manual ? Readings.duration(time):studio.readings.shutter.isEmpty ? "Auto":studio.readings.shutter) {
+                    studio.controls.manual.toggle()
+                }.font(.title3.monospacedDigit())
+                Spacer(minLength:0)
+                Icon("Slower","chevron.right") { step(factor) }
+            }
+        }.disabled(studio.limits.time == nil || studio.controls.locked || studio.controls.holdExposure)
+        .background(.black,in:RoundedRectangle(cornerRadius:10))
+    }
+}
 private struct CameraDrawer<Content:View>: View {
     let panel: FinderPanel
     let available: CGFloat
