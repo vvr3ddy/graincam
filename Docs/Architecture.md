@@ -10,7 +10,7 @@
 | Engine | Shared immutable resources | Metal-backed Core Image context, kernel loading, uniform packing and common render graph |
 | ProfileStore | Main actor | Built-ins, named copies, favourites and 12 recent selections |
 | PhotoLibrary | Swift actor | Local file operations, full-size development, metadata and Photos export |
-| DraftRenderer and SwatchRenderer | Swift actors | Cancellable lower-resolution previews for editing and visible profile cells |
+| DraftRenderer and SwatchRenderer | Swift actors | Cancellable drafts and a shared static reference cache for visible profile cells |
 
 Camera and LiveRenderer have unchecked Sendable conformance for AVFoundation delegate interoperability. Keep mutable state on the indicated queue. Delegate callbacks extract file data and enqueue updates by settings ID. UI mutations cross to the main actor. SwiftUI owns the MTKView and its size. Only the render queue obtains drawables. Camera permission or interruptions can stop delivery at any point.
 
@@ -18,11 +18,19 @@ Camera and LiveRenderer have unchecked Sendable conformance for AVFoundation del
 
 1. AVCaptureVideoDataOutput delivers rotated native bi-planar YUV buffers where supported, with a BGRA fallback. Core Image wraps each buffer as a CIImage. The renderer scales for the drawable and the selected center crop. AVFoundation discards late frames and a nonblocking semaphore limits outstanding GPU work to two frames.
 2. A value change in Studio.recipe submits a ColourGradeConfiguration snapshot. The renderer repacks CIVectors only when the profile changes. The capture session remains configured during grading.
-3. Engine.render builds a lazy Core Image graph. Crop, mode-specific noise reduction and monochrome precede the creative look. A cached 17³ family cube models shadow and highlight colour splits plus foliage saturation. The LUT slider mixes this stage independently.
-4. Grade.metal applies the RGB matrix, exposure in stops, temperature and tint, a six-band HSL mix with interpolated boundaries, three tonal wheels, contrast, gamma, shadow and highlight adjustments, channel and master curves, shoulder compression and output endpoints. The curve is f(x) = x + b·x·(1−x). Parameter b in [−1,1] gives a monotone curve with fixed black and white endpoints. The midpoint sits at 0.5 + b/4. Neutral wheel coordinates are zero.
-5. Sharpening, bloom, vignette and monochromatic grain follow. Overall strength dissolves between the mode image and the look. Zero strength bypasses creative processing. The same sRGB CIContext and the same graph run for the finder, thumbnails, draft and full-resolution output.
-6. The finder alone may apply zebras at 98.5% of channel range and edge-based focus peaking. The histogram samples graded luminance before guides. Every sixth frame can supply a small ungraded thumbnail source and a 64 × 48 diagnostic sample. The main preview never goes through UIImage or CGImage.
+3. Engine.render builds a lazy Core Image graph. The renderer normalizes negative quarter turns, clamps crop to 1–4 and sanitizes strength to 0–1. Crop and optional night noise reduction precede the creative look. A cached 17³ family cube models shadow and highlight colour splits plus foliage saturation. The LUT slider mixes this stage independently.
+4. Grade.metal receives fifteen float4 values. The mixer, display-referred exposure, creative warmth and tint precede six smoothly interpolated HSL bands, luminance-weighted wheels and recovery. RGB and master curves each compose two local half-range bends with a global bend using f(x) = x + b·x·(1−x). With zero local bends the earlier midpoint curve is preserved. The RGB row w values and high.w carry the low handles. The red, green, blue and magenta HSL vector w values carry high handles.
+5. Contrast pivots at 0.42. Gamma acts on the normalized display interval. Values above white bypass gamma and enter shoulder compression. Black affects the toe below 0.45 and white affects the top above 0.55. Fade uses high.z to lift the lower range separately. This is a creative display-referred transform. Hardware white balance and raw sensor development have different semantics.
+6. Sharpening, bloom, vignette and seeded grain follow. The grain kernel hashes crop-relative cell coordinates at a scale proportional to output size. Strength blends the finished look with the source. Dedicated monochrome mode removes colour after blending, including at zero strength. Peaking and zebras run only on the finder. The optional histogram samples 64 × 48 graded pixels before guides. Low power or thermal pressure lowers preview processing resolution while retaining the same drawable bounds.
 7. The renderer encodes directly into a CAMetalDrawable texture, presents it, and returns its slot on GPU completion.
+
+## Landscape display and capture
+
+Finder sizes the left display and right control deck from the safe area. Drawers overlay the left display. Only scene activity and the Roll affect session lifetime. The MTKView stays mounted during profile changes. AVFoundation’s rotation coordinator supplies the sensor correction for both connections. Only the displayed front image is mirrored. Metering inverts the mirror and the rotation after mapping the centre crop.
+
+The browser uses a single generated street photograph in Resources/Reference.jpg. Only requested profiles enter the shared NSCache, bounded at 96 images and 12 MiB of decoded cost. The key serializes the complete profile. Memory warnings clear the cache. Editor source photographs bypass it. The video delegate never supplies thumbnail frames.
+
+Movie uses the graded video buffer before finder guides or mirroring. AVAssetWriter receives timestamped H.264 frames and optional AAC samples on the render queue. Movie dimensions come from the first video frame. Stops are serialized behind capture configuration. Camera input and aspect changes are disabled during recording. Stills are captured separately. The app uses [AVCaptureEventInteraction](https://developer.apple.com/videos/play/wwdc2025/253/) instead of treating audio-level changes as shutter presses. Device sensor rotation can differ by model as illustrated in [Apple’s rotation discussion](https://developer.apple.com/forums/thread/813548).
 
 ## Add a look
 
