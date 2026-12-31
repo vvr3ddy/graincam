@@ -3,7 +3,7 @@ import Foundation
 import Metal
 
 enum Parameter: String, CaseIterable, Codable {
-    case lut
+    case lut, grainSize, grainColour, grainSeed
     case exposure, contrast, saturation, temperature, tint, highlights, shadows, black, white, gamma, red,
         green, blue, hue, grain, vignette, fade, sharpness, bloom, rolloff
     case redGain, greenGain, blueGain, redGreen, redBlue, greenRed, greenBlue, blueRed, blueGreen
@@ -13,7 +13,7 @@ enum Parameter: String, CaseIterable, Codable {
     var range: ClosedRange<Double> {
         switch self {
         case .exposure: -3...3
-        case .lut, .grain, .vignette, .fade, .sharpness, .bloom, .rolloff: 0...1
+        case .lut, .grainSize, .grainColour, .grainSeed, .grain, .vignette, .fade, .sharpness, .bloom, .rolloff: 0...1
         default: -1...1
         }
     }
@@ -40,7 +40,9 @@ struct ColourGradeConfiguration: Codable, Hashable {
     var night = false
     var portrait = false
     func bounds(_ size: CGSize) -> CGRect {
-        let ratio = aspect == 0 ? size.width / size.height : aspect
+        guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else { return .zero }
+        let ratio = aspect.isFinite && aspect > 0 ? aspect : size.width / size.height
+        let crop = self.crop.isFinite ? min(4,max(1,self.crop)):1
         let width = min(size.width, size.height * ratio) / crop
         let height = width / ratio
         return CGRect(
@@ -58,6 +60,7 @@ enum Engine {
         return CIContext(options: options)
     }()
     static let kernel = load("grade")
+    static let grain = load("filmGrain")
     static let guides = load("guides")
     private static func load(_ function: String) -> CIColorKernel? {
         guard let url = Bundle.main.url(forResource: "default", withExtension: "metallib"),
@@ -78,11 +81,11 @@ enum Engine {
             vector(p[.exposure], p[.contrast], p[.saturation], p[.gamma]),
             vector(p[.temperature] * 0.64, p[.tint] * 0.42, p[.hue] * 0.1, p[.rolloff]),
             vector(
-                p[.shadows], p[.highlights], p[.black] * 0.12 + p[.fade] * 0.15,
-                1 + p[.white] * 0.15 - p[.fade] * 0.07),
+                p[.shadows], p[.highlights], p[.black] * 0.12,
+                1 + p[.white] * 0.15),
             vector(p[.red], p[.green], p[.blue], p[.master]),
             vector(p[.shadowX], p[.shadowY], p[.midX], p[.midY]),
-            vector(p[.highX], p[.highY], 0),
+            vector(p[.highX], p[.highY], p[.fade]),
             vector(p[.redH], p[.redS], p[.redL]),
             vector(p[.yellowH], p[.yellowS], p[.yellowL]),
             vector(p[.greenH], p[.greenS], p[.greenL]),
@@ -94,18 +97,24 @@ enum Engine {
     static func render(_ source: CIImage, _ recipe: ColourGradeConfiguration, parameters: [CIVector]? = nil)
         -> CIImage?
     {
-        var image = source.oriented([.up, .right, .down, .left][recipe.turns % 4])
+        let turns = ((recipe.turns % 4) + 4) % 4
+        var image = source.oriented([.up, .right, .down, .left][turns])
         let rect = recipe.bounds(image.extent.size).offsetBy(dx: image.extent.minX, dy: image.extent.minY)
+        guard !rect.isEmpty, !rect.isInfinite else { return nil }
         image = image.cropped(to: rect)
         if recipe.night {
             image = image.applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": 0.04])
         }
-        if recipe.mono { image = image.applyingFilter("CIPhotoEffectMono") }
-        let a = recipe.strength
-        guard a > 0 else { return image }
+        func finish(_ result:CIImage) -> CIImage {
+            guard recipe.mono else { return result }
+            let y = CIVector(x:0.2126,y:0.7152,z:0.0722,w:0)
+            return result.applyingFilter("CIColorMatrix",parameters:["inputRVector":y,"inputGVector":y,"inputBVector":y])
+        }
+        let a = recipe.strength.isFinite ? min(1,max(0,recipe.strength)):0
+        guard a > 0 else { return finish(image) }
         let p = recipe.profile
         let scale = max(rect.width, rect.height) / 1600
-        let input = p.cube?.apply(to: image, strength: p[.lut]) ?? image
+        let input = p.cube?.apply(to: image, strength: min(1,max(0,p[.lut]))) ?? image
         var arguments: [Any] = [input]
         arguments.append(contentsOf: parameters ?? uniforms(p))
         guard var out = kernel?.apply(extent: image.extent, arguments: arguments) else {
@@ -125,22 +134,17 @@ enum Engine {
             out = out.applyingFilter(
                 "CIVignette", parameters: ["inputIntensity": p[.vignette] * 2, "inputRadius": 1.2])
         }
-        if p[.grain] > 0, let noise = CIFilter(name: "CIRandomGenerator")?.outputImage {
-            let k = p[.grain] * 0.17
-            let vector = CIVector(x: k, y: 0, z: 0, w: 0)
-            let grain = noise.transformed(by: .init(scaleX: scale, y: scale)).cropped(to: rect)
-                .applyingFilter(
-                    "CIColorMatrix",
-                    parameters: [
-                        "inputRVector": vector, "inputGVector": vector, "inputBVector": vector,
-                        "inputBiasVector": CIVector(x: -k / 2, y: -k / 2, z: -k / 2, w: 0),
-                    ])
-            out = grain.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: out])
+        if p[.grain] > 0 {
+            let size = max(0.001,scale*(1+3*p[.grainSize]))
+            let geometry = CIVector(x:rect.minX,y:rect.minY,z:size,w:(65535*p[.grainSeed]).rounded())
+            let response = CIVector(x:p[.grain],y:p[.grainColour])
+            guard let textured = grain?.apply(extent:rect,arguments:[out,geometry,response]) else { return nil }
+            out = textured
         }
         if a < 1 {
             out = image.applyingFilter(
                 "CIDissolveTransition", parameters: ["inputTargetImage": out, "inputTime": a])
         }
-        return out.cropped(to: rect)
+        return finish(out.cropped(to: rect))
     }
 }
