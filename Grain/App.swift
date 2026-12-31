@@ -54,7 +54,7 @@ struct Finder: View {
                 Color.black
                 Viewfinder(renderer:studio.camera.renderer)
             }
-            if studio.browsing { ProfileStrip(store:studio.profiles,source:studio.sample,recipe:$studio.recipe) }
+            if studio.browsing { GradePanel(studio:studio) }
             if studio.pro { ProPanel(studio: studio) }
             HStack {
                 Icon("Controls", "slider.horizontal.3") { studio.pro.toggle(); studio.browsing = false }

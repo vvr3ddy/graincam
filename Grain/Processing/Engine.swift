@@ -21,6 +21,7 @@ struct FilterProfile: Codable, Identifiable, Hashable {
     var family: String
     var name: String
     var values: [String:Double]
+    var intensity: Double?
     subscript(_ key: Parameter) -> Double {
         get { values[key.rawValue] ?? 0 }
         set { values[key.rawValue] = newValue }

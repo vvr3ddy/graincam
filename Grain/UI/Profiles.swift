@@ -38,6 +38,7 @@ struct ProfileStrip: View {
     @State private var deleting = false
     private func select(_ profile: FilterProfile) {
         recipe.profile = profile
+        if let intensity = profile.intensity { recipe.strength = intensity }
         store.select(profile)
     }
     var body: some View {
