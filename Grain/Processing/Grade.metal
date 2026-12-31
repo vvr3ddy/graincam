@@ -47,6 +47,14 @@ static float3 adjustHSL(float3 rgb, float3 reds, float3 yellows, float3 greens,
     return fromHSL(hsl);
 }
 
+// Two monotone half-range bends compose with the original midpoint curve.
+// Zero local bends preserve the single-handle rendering of older recipes.
+static float3 curve(float3 x, float3 lower, float3 center, float3 upper) {
+    float3 segment = step(0.5f, x);
+    float3 local = bend(2 * x - segment, mix(lower, upper, segment));
+    return bend(0.5f * (local + segment), center);
+}
+
 // Preserve the fifteen-vector ABI in Engine.uniforms. high.z carries film fade.
 extern "C" [[ stitchable ]] float4 grade(coreimage::sample_t pixel,
     float4 red, float4 green, float4 blue, float4 tone, float4 balance,
@@ -70,8 +78,9 @@ extern "C" [[ stitchable ]] float4 grade(coreimage::sample_t pixel,
     y = saturate(luminance(rgb));
     rgb += range.x * (1-y) * (1-y) * 0.45f;
     rgb -= range.y * y * y * 0.35f;
-    rgb = bend(saturate(rgb), curves.xyz);
-    rgb = bend(saturate(rgb), float3(curves.w));
+    rgb = curve(saturate(rgb), float3(red.w, green.w, blue.w), curves.xyz,
+                float3(reds.w, greens.w, blues.w));
+    rgb = curve(rgb, float3(high.w), float3(curves.w), float3(magentas.w));
     rgb = (rgb - 0.42f) * exp2(tone.y * 0.8f) + 0.42f;
 
     // Gamma acts on display values in [0,1]. The shoulder receives the excess.

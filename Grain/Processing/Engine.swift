@@ -7,6 +7,7 @@ enum Parameter: String, CaseIterable, Codable {
     case exposure, contrast, saturation, temperature, tint, highlights, shadows, black, white, gamma, red,
         green, blue, hue, grain, vignette, fade, sharpness, bloom, rolloff
     case redGain, greenGain, blueGain, redGreen, redBlue, greenRed, greenBlue, blueRed, blueGreen
+    case masterLow, masterHigh, redLow, redHigh, greenLow, greenHigh, blueLow, blueHigh
     case master, shadowX, shadowY, midX, midY, highX, highY
     case redH, redS, redL, yellowH, yellowS, yellowL, greenH, greenS, greenL
     case cyanH, cyanS, cyanL, blueH, blueS, blueL, magentaH, magentaS, magentaL
@@ -75,9 +76,9 @@ enum Engine {
             CIVector(x: x, y: y, z: z, w: w)
         }
         return [
-            vector(1 + p[.redGain], p[.redGreen], p[.redBlue]),
-            vector(p[.greenRed], 1 + p[.greenGain], p[.greenBlue]),
-            vector(p[.blueRed], p[.blueGreen], 1 + p[.blueGain]),
+            vector(1 + p[.redGain], p[.redGreen], p[.redBlue], p[.redLow]),
+            vector(p[.greenRed], 1 + p[.greenGain], p[.greenBlue], p[.greenLow]),
+            vector(p[.blueRed], p[.blueGreen], 1 + p[.blueGain], p[.blueLow]),
             vector(p[.exposure], p[.contrast], p[.saturation], p[.gamma]),
             vector(p[.temperature] * 0.64, p[.tint] * 0.42, p[.hue] * 0.1, p[.rolloff]),
             vector(
@@ -85,13 +86,13 @@ enum Engine {
                 1 + p[.white] * 0.15),
             vector(p[.red], p[.green], p[.blue], p[.master]),
             vector(p[.shadowX], p[.shadowY], p[.midX], p[.midY]),
-            vector(p[.highX], p[.highY], p[.fade]),
-            vector(p[.redH], p[.redS], p[.redL]),
+            vector(p[.highX], p[.highY], p[.fade],p[.masterLow]),
+            vector(p[.redH], p[.redS], p[.redL],p[.redHigh]),
             vector(p[.yellowH], p[.yellowS], p[.yellowL]),
-            vector(p[.greenH], p[.greenS], p[.greenL]),
+            vector(p[.greenH], p[.greenS], p[.greenL],p[.greenHigh]),
             vector(p[.cyanH], p[.cyanS], p[.cyanL]),
-            vector(p[.blueH], p[.blueS], p[.blueL]),
-            vector(p[.magentaH], p[.magentaS], p[.magentaL]),
+            vector(p[.blueH], p[.blueS], p[.blueL],p[.blueHigh]),
+            vector(p[.magentaH], p[.magentaS], p[.magentaL],p[.masterHigh]),
         ]
     }
     static func render(_ source: CIImage, _ recipe: ColourGradeConfiguration, parameters: [CIVector]? = nil)

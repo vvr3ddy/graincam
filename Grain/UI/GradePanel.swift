@@ -1,13 +1,27 @@
 import SwiftUI
 
+extension Parameter {
+    var title:String {
+        switch self {
+        case .lut: "LUT"
+        case .grainSize: "Size"
+        case .grainColour: "Chroma"
+        case .grainSeed: "Seed"
+        case .rolloff: "Roll-off"
+        case .temperature: "Warmth"
+        default: rawValue.capitalized
+        }
+    }
+}
 private enum SectionName: String, CaseIterable {
     case looks = "Looks"
+    case tone = "Light"
+    case colour = "Colour"
     case rgb = "RGB"
+    case hsl = "Colour mixer"
+    case wheels = "Colour wheels"
     case curves = "Curves"
-    case wheels = "Colour Wheels"
-    case hsl = "HSL"
-    case tone = "Tone"
-    case film = "Film"
+    case film = "Finishing"
     var rows: [[Parameter]] {
         switch self {
         case .rgb:
@@ -15,19 +29,16 @@ private enum SectionName: String, CaseIterable {
                 [.redGain, .redGreen, .redBlue], [.greenGain, .greenRed, .greenBlue],
                 [.blueGain, .blueRed, .blueGreen],
             ]
-        case .curves: [[.master], [.red], [.green], [.blue]]
+        case .curves: [[.masterLow,.master,.masterHigh],[.redLow,.red,.redHigh],[.greenLow,.green,.greenHigh],[.blueLow,.blue,.blueHigh]]
         case .wheels: [[.shadowX, .shadowY], [.midX, .midY], [.highX, .highY]]
         case .hsl:
             [
                 [.redH, .redS, .redL], [.yellowH, .yellowS, .yellowL], [.greenH, .greenS, .greenL],
                 [.cyanH, .cyanS, .cyanL], [.blueH, .blueS, .blueL], [.magentaH, .magentaS, .magentaL],
             ]
-        case .tone:
-            [
-                [.temperature, .tint, .exposure], [.contrast, .highlights, .shadows],
-                [.saturation, .gamma, .hue], [.black, .white, .rolloff],
-            ]
-        case .film: [[.grain, .vignette, .fade], [.lut, .sharpness, .bloom]]
+        case .tone: [[.exposure,.contrast,.gamma],[.shadows,.highlights,.rolloff],[.black,.white,.fade]]
+        case .colour: [[.temperature,.tint],[.saturation,.hue]]
+        case .film: [[.grain,.grainSize,.grainColour],[.grainSeed,.vignette],[.lut,.sharpness,.bloom]]
         case .looks: []
         }
     }
@@ -37,8 +48,9 @@ private enum SectionName: String, CaseIterable {
         case .curves: ["RGB", "Red", "Green", "Blue"]
         case .wheels: ["Shadows", "Midtones", "Highlights"]
         case .hsl: ["R", "Y", "G", "C", "B", "M"]
-        case .tone: ["Balance", "Light", "Colour", "Range"]
-        case .film: ["Texture", "Detail"]
+        case .tone: ["Light","Recovery","Range"]
+        case .colour: ["Balance","Colour"]
+        case .film: ["Grain","Texture","Detail"]
         case .looks: []
         }
     }
@@ -74,14 +86,27 @@ struct GradePanel: View {
             if section == .looks {
                 ProfileStrip(store: studio.profiles, source: nil, recipe: $studio.recipe)
             } else {
+                if section == .hsl {
+                    HStack(spacing:8) {
+                        ForEach(0..<6,id:\.self) { i in
+                            let colors:[Color] = [.red,.yellow,.green,.cyan,.blue,Color(uiColor:.magenta)]
+                            Button { channel = i } label: {
+                                Circle().fill(colors[i]).padding(4)
+                                    .overlay(Circle().stroke(channel == i ? Color.white:.clear,lineWidth:2)).frame(width:28,height:28)
+                            }.accessibilityLabel(["Red","Yellow","Green","Cyan","Blue","Magenta"][i])
+                            .accessibilityAddTraits(channel == i ? .isSelected:[])
+                        }
+                    }
+                } else {
                 Picker("Channel", selection: $channel) {
                     ForEach(section.channels.indices, id: \.self) { i in Text(section.channels[i]).tag(i) }
                 }.pickerStyle(.segmented)
+                }
                 if section.rows.indices.contains(channel) {
                     let keys = section.rows[channel]
                     Group {
                         switch section {
-                        case .curves: CurvePad(value: binding(keys[0]))
+                        case .curves: CurvePad(low:binding(keys[0]),mid:binding(keys[1]),high:binding(keys[2]))
                         case .wheels: WheelPad(x: binding(keys[0]), y: binding(keys[1]))
                         default:
                             VStack(spacing: 2) {
@@ -90,7 +115,7 @@ struct GradePanel: View {
                                     let title =
                                         section == .hsl
                                         ? ["Hue", "Saturation", "Lightness"][index]
-                                        : (key == .lut ? "LUT" : key.rawValue.capitalized)
+                                        : key.title
                                     dial(title, binding(key), key.range)
                                 }
                             }
@@ -100,7 +125,9 @@ struct GradePanel: View {
                 HStack {
                     dial("Intensity", $studio.recipe.strength, 0...1)
                     Button("Reset") {
-                        for key in section.rows.flatMap({ $0 }) { studio.recipe.profile[key] = 0 }
+                        var profile = studio.recipe.profile
+                        for key in section.rows.flatMap({ $0 }) { profile[key] = 0 }
+                        studio.recipe.profile = profile
                     }
                 }
             }
@@ -119,38 +146,55 @@ struct GradePanel: View {
             }
     }
 }
-private struct CurvePad: View {
-    @Binding var value: Double
-    var body: some View {
+private struct CurvePad:View {
+    @Binding var low:Double
+    @Binding var mid:Double
+    @Binding var high:Double
+    @State private var selected:Int?
+    private func value(_ x:Double) -> Double {
+        let segment = x < 0.5 ? 0.0:1.0
+        let local = 2*x-segment
+        let base = x + 0.5*(segment == 0 ? low:high)*local*(1-local)
+        return base + mid*base*(1-base)
+    }
+    private func move(_ point:Int,to y:Double) {
+        if point == 2 { mid = min(1,max(-1,4*(y-0.5))); return }
+        // Invert the master bend before setting either local midpoint.
+        let root = sqrt(max(0,(1+mid)*(1+mid)-4*mid*y))
+        let base = 2*y/max(0.000001,1+mid+root)
+        let amount = min(1,max(-1,(base-Double(point)/4)*8))
+        if point == 1 { low = amount } else { high = amount }
+    }
+    var body:some View {
         GeometryReader { geometry in
-            let width = geometry.size.width
-            let height = geometry.size.height
+            let w = geometry.size.width, h = geometry.size.height
             ZStack {
                 Path { path in
                     for index in 1...3 {
-                        let t = CGFloat(index) / 4
-                        path.move(to: CGPoint(x: t * width, y: 0))
-                        path.addLine(to: CGPoint(x: t * width, y: height))
-                        path.move(to: CGPoint(x: 0, y: t * height))
-                        path.addLine(to: CGPoint(x: width, y: t * height))
+                        let x = CGFloat(index)/4
+                        path.move(to:.init(x:w*x,y:0)); path.addLine(to:.init(x:w*x,y:h))
+                        path.move(to:.init(x:0,y:h*x)); path.addLine(to:.init(x:w,y:h*x))
                     }
                 }.stroke(.white.opacity(0.15))
                 Path { path in
-                    path.move(to: CGPoint(x: 0, y: height))
-                    path.addQuadCurve(
-                        to: CGPoint(x: width, y: 0),
-                        control: CGPoint(x: width / 2, y: height * (0.5 - value / 2)))
-                }.stroke(Color.signal, lineWidth: 2)
-                Circle().fill(.white).frame(width: 14).position(x: width / 2, y: height * (0.5 - value / 4))
-            }.contentShape(Rectangle()).gesture(
-                DragGesture(minimumDistance: 0).onChanged { event in
-                    value = min(1, max(-1, 4 * (0.5 - event.location.y / height)))
-                })
-        }.padding(8).accessibilityElement().accessibilityLabel("Curve midpoint")
-            .accessibilityValue(String(format: "%.2f", value))
-            .accessibilityAdjustableAction {
-                value = max(-1, min(1, value + ($0 == .increment ? 0.05 : -0.05)))
-            }
+                    path.move(to:.init(x:0,y:h))
+                    for index in 1...80 {
+                        let x = Double(index)/80
+                        path.addLine(to:.init(x:w*x,y:h*(1-value(x))))
+                    }
+                }.stroke(Color.signal,lineWidth:2)
+                ForEach(1...3,id:\.self) { index in
+                    let x = Double(index)/4
+                    Circle().fill(.white).frame(width:13).position(x:w*x,y:h*(1-value(x)))
+                        .accessibilityLabel(["Shadows","Midpoint","Highlights"][index-1])
+                        .accessibilityAdjustableAction { direction in move(index,to:min(1,max(0,value(x)+(direction == .increment ? 0.02 : -0.02)))) }
+                }
+            }.contentShape(Rectangle()).highPriorityGesture(DragGesture(minimumDistance:0).onChanged { event in
+                let index = selected ?? min(3,max(1,Int((4*event.location.x/w).rounded())))
+                selected = index
+                move(index,to:min(1,max(0,1-event.location.y/h)))
+            }.onEnded { _ in selected = nil })
+        }.padding(8)
     }
 }
 private struct WheelPad: View {
