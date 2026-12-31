@@ -37,12 +37,14 @@ import CoreImage
             }
         } catch { self.error = error.localizedDescription }
     }
-    func receive(_ data: Data, recipe: ColourGradeConfiguration) async {
+    func receive(_ request: CaptureRequest) async {
+        guard let data = request.original else { busy = false; return }
         defer { busy = false }
         do {
-            let shot = try await PhotoLibrary.shared.capture(data, recipe:recipe)
-            shots.insert(shot,at:0)
+            let shot = try await PhotoLibrary.shared.capture(data, recipe:request.recipe, raw:request.negative,latitude:request.location?.latitude,longitude:request.location?.longitude)
             try await PhotoLibrary.shared.develop(shot)
+            shots.insert(shot,at:0)
+            if request.mode == .raw && request.negative == nil { error = "Original saved, but the camera did not deliver a DNG." }
             let defaults = UserDefaults.standard
             var copies = [URL]()
             if defaults.bool(forKey:"original") { copies.append(shot.original) }
@@ -51,6 +53,7 @@ import CoreImage
         } catch { self.error = error.localizedDescription }
     }
     func activate(_ active: Bool) {
+        geotags.enable(active && UserDefaults.standard.bool(forKey:"geotag"))
         refresh()
         camera.queue.async { [camera] in
             camera.owner = self
@@ -58,10 +61,23 @@ import CoreImage
         }
         if !active { ready = false }
     }
+    let geotags = Geotags()
+    var modes: [Mode] {
+        Mode.allCases.filter { ($0 != .raw || limits.raw) && ($0 != .portrait || limits.depth) }
+    }
+    var mode = Mode.photo {
+        didSet {
+            recipe.mono = mode == .monochrome
+            recipe.night = mode == .night
+            recipe.portrait = mode == .portrait
+            recipe.aspect = mode == .square ? 1 : mode == .landscape ? 1.5 : UserDefaults.standard.double(forKey:"aspect")
+        }
+    }
     func shoot() {
         guard !busy, ready else { return }
         busy = true
-        camera.queue.async { [camera, recipe] in camera.capture(recipe) }
+        let request = CaptureRequest(recipe:recipe,mode:mode,location:geotags.coordinate)
+        camera.queue.async { [camera] in camera.capture(request) }
     }
 }
 
@@ -135,6 +151,7 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
             video.setSampleBufferDelegate(renderer, queue: renderer.queue)
             video.alwaysDiscardsLateVideoFrames = true
             orient()
+            configureOutput()
         }
         if !session.isRunning { session.startRunning() }
         configure()
@@ -144,24 +161,6 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
             if let c = output.connection(with: .video), c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
         }
     }
-    var pending: ColourGradeConfiguration?
-    func capture(_ recipe: ColourGradeConfiguration) {
-        pending = recipe
-        guard session.isRunning, !session.isInterrupted else { return fail("Camera unavailable.") }
-        let settings = AVCapturePhotoSettings()
-        if current.flash && device?.isFlashAvailable == true && photo.supportedFlashModes.contains(.on) { settings.flashMode = .on }
-        if photo.isShutterSoundSuppressionSupported { settings.isShutterSoundSuppressionEnabled = UserDefaults.standard.bool(forKey: "silent") }
-        photo.capturePhoto(with: settings, delegate: self)
-    }
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        let data = photo.fileDataRepresentation()
-        queue.async { [self] in
-            guard let data else { return fail(error?.localizedDescription ?? "Capture failed.") }
-            guard let recipe = pending else { return fail("Missing capture settings.") }
-            Task { @MainActor [weak owner] in await owner?.receive(data,recipe:recipe) }
-        }
-    }
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
-        if let error { queue.async { self.fail(error.localizedDescription) } }
-    }
+    var pending: CaptureRequest?
+    var captureID: Int64?
 }

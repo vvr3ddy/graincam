@@ -71,6 +71,14 @@ struct Finder: View {
             HStack {
                 Icon("Controls", "slider.horizontal.3") { studio.pro.toggle(); studio.browsing = false }
                 if studio.limits.flash { Icon("Flash", studio.controls.flash ? "bolt.fill" : "bolt.slash") { studio.controls.flash.toggle() } }
+                Menu(studio.mode.rawValue) {
+                    ForEach(studio.modes,id:\.self) { mode in Button(mode.rawValue) { studio.mode = mode } }
+                }
+                Menu(aspectName(studio.recipe.aspect)) {
+                    ForEach([0.0,1,1.5,16.0/9],id:\.self) { ratio in
+                        Button(aspectName(ratio)) { studio.mode = .photo; studio.recipe.aspect = ratio }
+                    }
+                }
                 Spacer()
                 Menu(String(format:"%.1f×",studio.controls.zoom)) {
                     ForEach(studio.limits.lenses.keys.sorted(), id: \.self) { id in

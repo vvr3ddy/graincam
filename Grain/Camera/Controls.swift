@@ -32,7 +32,7 @@ struct Controls {
 }
 extension Camera {
     static func lenses() -> [AVCaptureDevice] {
-        AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera,.builtInUltraWideCamera,.builtInTelephotoCamera], mediaType: .video, position: .unspecified).devices
+        AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera,.builtInUltraWideCamera,.builtInTelephotoCamera,.builtInDualCamera,.builtInDualWideCamera,.builtInTripleCamera,.builtInTrueDepthCamera], mediaType: .video, position: .unspecified).devices
     }
     func change(_ id: String) {
         guard let d = Self.lenses().first(where: { $0.uniqueID == id }),
@@ -47,6 +47,7 @@ extension Camera {
             fail("Unable to switch lens.")
         }
         orient()
+        configureOutput()
         session.commitConfiguration()
         configure()
     }
@@ -67,6 +68,9 @@ extension Camera {
         l.balance = d.isLockingWhiteBalanceWithCustomDeviceGainsSupported && d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance)
         l.lock = d.isFocusModeSupported(.locked) && d.isExposureModeSupported(.locked) && d.isFocusModeSupported(.continuousAutoFocus) && d.isExposureModeSupported(.continuousAutoExposure)
         l.flash = d.isFlashAvailable && photo.supportedFlashModes.contains(.on)
+        l.raw = rawFormat != nil
+        l.depth = photo.isPortraitEffectsMatteDeliveryEnabled
+        l.heif = photo.availablePhotoCodecTypes.contains(.hevc)
         l.sound = photo.isShutterSoundSuppressionSupported
         var values = Controls()
         values.iso = Double(d.iso)
@@ -74,6 +78,7 @@ extension Camera {
         current = values
         Task { @MainActor [weak owner, l, values] in
             owner?.limits = l
+            if let owner, !owner.modes.contains(owner.mode) { owner.mode = .photo }
             owner?.controls = values
             owner?.lens = d.uniqueID
         }

@@ -35,6 +35,7 @@ struct ColourGradeConfiguration: Codable, Hashable {
     var crop = 1.0
     var mono = false
     var night = false
+    var portrait = false
     func bounds(_ size: CGSize) -> CGRect {
         let ratio = aspect == 0 ? size.width / size.height : aspect
         let width = min(size.width,size.height * ratio) / crop

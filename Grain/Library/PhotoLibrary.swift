@@ -91,11 +91,20 @@ actor PhotoLibrary {
     func develop(_ shot: Shot) throws {
         if FileManager.default.fileExists(atPath:shot.developed.path) { return }
         guard let source = CIImage(contentsOf:shot.original,options:[.applyOrientationProperty:true]) else { throw LibraryFailure.unreadable }
-        let output = Engine.render(source,shot.edit)
+        var base = source
+        if shot.edit.portrait, let mask = CIImage(contentsOf:shot.original,options:[.auxiliaryPortraitEffectsMatte:true,.applyOrientationProperty:true]) {
+            let aligned = mask.transformed(by:.init(scaleX:source.extent.width/mask.extent.width,y:source.extent.height/mask.extent.height))
+            let blur = source.clampedToExtent().applyingGaussianBlur(sigma:source.extent.width/250)
+            base = source.applyingFilter("CIBlendWithMask",parameters:[kCIInputMaskImageKey:aligned,kCIInputBackgroundImageKey:blur]).cropped(to:source.extent)
+        }
+        let output = Engine.render(base,shot.edit)
         guard let bitmap = Engine.context.createCGImage(output,from:output.extent,format:.RGBA8,colorSpace:Engine.space) else { throw LibraryFailure.export }
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data,UTType.jpeg.identifier as CFString,1,nil) else { throw LibraryFailure.export }
         var properties: [CFString:Any] = [kCGImageDestinationLossyCompressionQuality:0.97,kCGImagePropertyOrientation:1]
+        if let latitude = shot.latitude, let longitude = shot.longitude {
+            properties[kCGImagePropertyGPSDictionary] = Camera.gps(latitude,longitude)
+        }
         if let exif = source.properties[kCGImagePropertyExifDictionary as String] { properties[kCGImagePropertyExifDictionary] = exif }
         CGImageDestinationAddImage(destination,bitmap,properties as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw LibraryFailure.export }
