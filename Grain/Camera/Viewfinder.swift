@@ -36,13 +36,12 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     #endif
     private var tick = 0
     private var renderFailed = false
-    private var thumbnails = false
     private var diagnostics = false
     private var zebra = false
     private var peaking = false
     private var pixels = [UInt8](repeating: 0, count: 64 * 48 * 4)
 
-    /// Sample a small graded image at thumbnail cadence. No full frame readback.
+    /// Sample a small graded image at reduced cadence. No full frame readback.
     private func histogram(_ image: CIImage) -> [Int] {
         let normalized = image.transformed(by: .init(translationX: -image.extent.minX, y: -image.extent.minY))
         let scaled = normalized.transformed(
@@ -62,12 +61,11 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         queue.async { self.layer = drawableLayer }
     }
     func update(
-        _ recipe: ColourGradeConfiguration, owner: Studio, thumbnails: Bool, diagnostics: Bool, zebra: Bool,
+        _ recipe: ColourGradeConfiguration, owner: Studio, diagnostics: Bool, zebra: Bool,
         peaking: Bool
     ) {
         queue.async { [self] in
             self.owner = owner
-            self.thumbnails = thumbnails
             self.diagnostics = diagnostics
             self.zebra = zebra
             self.peaking = peaking
@@ -147,15 +145,12 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         if tick % 6 == 1 {
             let bins = diagnostics ? histogram(rendered) : []
             let ratio = source.extent.width / source.extent.height
-            let factor = 200 / source.extent.width
-            let small = source.transformed(by: .init(scaleX: factor, y: factor))
-            let sample = thumbnails ? Engine.context.createCGImage(small, from: small.extent) : nil
             Task { @MainActor [weak owner] in
                 guard owner?.active == true else { return }
                 if !bins.isEmpty { owner?.bins = bins }
-                owner?.nativeAspect = ratio
-                owner?.ready = true
-                if let sample { owner?.sample = sample }
+                if owner?.nativeAspect != ratio { owner?.nativeAspect = ratio }
+                if owner?.ready == false { owner?.ready = true }
+
             }
         }
     }

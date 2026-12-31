@@ -72,7 +72,7 @@ struct GradePanel: View {
                 }
             }.padding(.horizontal, 12)
             if section == .looks {
-                ProfileStrip(store: studio.profiles, source: studio.sample, recipe: $studio.recipe)
+                ProfileStrip(store: studio.profiles, source: nil, recipe: $studio.recipe)
             } else {
                 Picker("Channel", selection: $channel) {
                     ForEach(section.channels.indices, id: \.self) { i in Text(section.channels[i]).tag(i) }

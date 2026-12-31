@@ -24,7 +24,14 @@
             precondition(duplicate.id != custom.id && duplicate.values == custom.values)
             reloaded.delete(custom)
             precondition(reloaded.profiles(in: "Custom") == [duplicate])
-            let neutral = FilterProfile.builtins.first { $0.id == "Nikon/Neutral" }!
+            let swatches = SwatchRenderer.shared
+        let first = await swatches.render(nil, profile:custom)
+        let again = await swatches.render(nil, profile:custom)
+        precondition(first != nil && first === again)
+        custom[.exposure] = 1
+        let edited = await swatches.render(nil, profile:custom)
+        precondition(edited != nil && first !== edited)
+        let neutral = FilterProfile.builtins.first { $0.id == "Nikon/Neutral" }!
             let original = ColourGradeConfiguration(profile: neutral)
             let source = CIImage(
                 color: CIColor(red: 0.72, green: 0.42, blue: 0.27, colorSpace: Engine.space)!

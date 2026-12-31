@@ -46,7 +46,7 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
             self, selector: #selector(pressure), name: UIApplication.didReceiveMemoryWarningNotification,
             object: nil)
     }
-    @objc func pressure() { Engine.context.clearCaches() }
+    @objc func pressure() { Engine.context.clearCaches(); Task { await SwatchRenderer.shared.purge() } }
     @objc func changed(_ note: Notification) {
         let interrupted = note.name == AVCaptureSession.wasInterruptedNotification
         queue.async { [self] in

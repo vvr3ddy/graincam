@@ -34,7 +34,6 @@ import UIKit
         var checkSample = [UInt8]()
         var checkSource = [UInt8]()
     #endif
-    var sample: CGImage?
     let camera = Camera()
     var recipe = ColourGradeConfiguration(profile: FilterProfile.builtins[0]) {
         didSet { refresh() }
@@ -48,14 +47,14 @@ import UIKit
     var active = false
     var ready = false
     var nativeAspect = 0.75
-    var browsing = false { didSet { refresh() } }
+    var browsing = false
     var pro = false { didSet { refresh() } }
     var bins = [Int]()
     var peaking = false { didSet { refresh() } }
     var zebra = false { didSet { refresh() } }
     func refresh() {
         camera.renderer.update(
-            recipe, owner: self, thumbnails: browsing, diagnostics: pro, zebra: zebra, peaking: peaking)
+            recipe, owner: self, diagnostics: pro, zebra: zebra, peaking: peaking)
     }
     var error: String?
     var busy = false

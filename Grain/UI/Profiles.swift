@@ -1,39 +1,44 @@
 import CoreImage
 import SwiftUI
 
-/// Only visible cells request renders. Each cell caches its uniforms across frames.
-private actor SwatchRenderer {
-    private var previous: FilterProfile?
-    private var parameters: [CIVector]?
-    func render(_ source: CGImage, profile: FilterProfile) -> CGImage? {
+/// The editor can supply its own immutable image. Only the bundled reference
+/// enters the shared cache, so private photos never cross between sessions.
+actor SwatchRenderer {
+    static let shared = SwatchRenderer()
+    private let cache = NSCache<NSString, CGImage>()
+    private lazy var reference: CIImage? = {
+        guard let url = Bundle.main.url(forResource:"Reference",withExtension:"jpg"),
+              let image = CIImage(contentsOf:url) else { return nil }
+        let scale = 216/image.extent.width
+        return image.transformed(by:.init(scaleX:scale,y:scale))
+    }()
+    init() {
+        cache.totalCostLimit = 12 * 1024 * 1024
+        cache.countLimit = 96
+    }
+    func purge() { cache.removeAllObjects() }
+    func render(_ source: CGImage?, profile: FilterProfile) -> CGImage? {
         guard !Task.isCancelled else { return nil }
-        if profile != previous {
-            parameters = Engine.uniforms(profile)
-            previous = profile
-        }
-        guard
-            let image = Engine.render(
-                CIImage(cgImage: source),
-                ColourGradeConfiguration(profile: profile, strength: profile.intensity ?? 1),
-                parameters: parameters)
-        else { return nil }
-        return Engine.context.createCGImage(image, from: image.extent)
+        let key = String(profile.hashValue) as NSString
+        if source == nil, let image = cache.object(forKey:key) { return image }
+        guard let input = source.map({ CIImage(cgImage:$0) }) ?? reference,
+              let image = Engine.render(input,ColourGradeConfiguration(profile:profile,strength:profile.intensity ?? 1)),
+              let output = Engine.context.createCGImage(image,from:image.extent) else { return nil }
+        if source == nil { cache.setObject(output,forKey:key,cost:output.bytesPerRow*output.height) }
+        return output
     }
 }
-
 private struct Swatch: View {
     let source: CGImage?
     let profile: FilterProfile
-    @State private var renderer = SwatchRenderer()
     @State private var output: CGImage?
     var body: some View {
         Color.black.overlay {
-            if let output { Image(decorative: output, scale: 1).resizable().scaledToFill() }
-        }.clipped().task(id: source.map(ObjectIdentifier.init)) {
-            if let source, let result = await renderer.render(source, profile: profile), !Task.isCancelled {
-                output = result
-            }
-        }
+            if let output { Image(decorative:output,scale:1).resizable().scaledToFill() }
+        }.clipped().task(id:profile, priority:.utility) {
+            let result = await SwatchRenderer.shared.render(source,profile:profile)
+            if !Task.isCancelled { output = result }
+        }.id(source.map(ObjectIdentifier.init))
     }
 }
 struct ProfileStrip: View {
@@ -56,7 +61,7 @@ struct ProfileStrip: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 18) {
                         ForEach(store.groups, id: \.self) { family in
-                            Button(family.uppercased()) { group = family }
+                            Button(family) { group = family }.fontWeight(.medium)
                                 .foregroundStyle(group == family ? Color.brass : .secondary).id(family)
                         }
                     }.padding(.horizontal).frame(height: 32)
@@ -74,17 +79,18 @@ struct ProfileStrip: View {
                             select(profile)
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                Swatch(source: source, profile: profile).frame(width: 94, height: 60)
+                                Swatch(source: source, profile: profile).frame(width: 84, height: 54)
+                                    .clipShape(RoundedRectangle(cornerRadius:6))
                                     .overlay(
-                                        Rectangle().stroke(
+                                        RoundedRectangle(cornerRadius:6).strokeBorder(
                                             profile.id == recipe.profile.id ? Color.brass : .clear,
                                             lineWidth: 2))
                                 Text(profile.name).lineLimit(1).minimumScaleFactor(0.6)
-                            }.frame(width: 94).foregroundStyle(.primary)
-                        }
+                            }.frame(width: 84).foregroundStyle(.primary)
+                        }.accessibilityAddTraits(profile.id == recipe.profile.id ? .isSelected:[])
                     }
                 }.padding(.horizontal)
-            }.frame(height: 84).id(group)
+            }.frame(height: 76).id(group)
             HStack {
                 Icon("Favourite profile", store.favourite(recipe.profile) ? "star.fill" : "star") {
                     store.star(recipe.profile)
