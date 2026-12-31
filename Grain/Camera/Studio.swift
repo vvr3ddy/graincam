@@ -32,6 +32,7 @@ import UIKit
     }
     #if DEBUG
         var checkSample = [UInt8]()
+        var checkSource = [UInt8]()
     #endif
     var sample: CGImage?
     let camera = Camera()
@@ -73,7 +74,7 @@ import UIKit
     func receive(_ request: CaptureRequest) async {
         #if DEBUG
             if CameraCheck.enabled {
-                await CameraCheck.compare(request, preview: checkSample)
+                await CameraCheck.compare(request, preview: checkSample, ungraded: checkSource)
                 exit(0)
             }
         #endif

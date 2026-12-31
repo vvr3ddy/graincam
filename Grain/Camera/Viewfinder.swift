@@ -30,6 +30,9 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private weak var owner: Studio?
     private var recipe: ColourGradeConfiguration?
     private var parameters: [CIVector]?
+    #if DEBUG
+        private var checkStart = 0.0
+    #endif
     private var tick = 0
     private var renderFailed = false
     private var thumbnails = false
@@ -108,9 +111,14 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 Engine.guides?.apply(extent: rendered.extent, arguments: [rendered, edges, flags]) ?? rendered
         }
         #if DEBUG
+            if CameraCheck.enabled && tick == 10 { checkStart = CACurrentMediaTime() }
             if CameraCheck.enabled && tick == 60 {
+                let fps = 50 / (CACurrentMediaTime() - checkStart)
+                print("GRAIN_CAMERA_VIDEO size=\(source.extent.size) submittedFPS=\(fps)")
+                let before = CameraCheck.sample(source.cropped(to: bounds))
                 let grid = CameraCheck.sample(rendered)
                 Task { @MainActor [weak owner] in
+                    owner?.checkSource = before
                     owner?.checkSample = grid
                     owner?.shoot()
                 }
