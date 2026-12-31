@@ -31,7 +31,7 @@
         custom[.exposure] = 1
         let edited = await swatches.render(nil, profile:custom)
         precondition(edited != nil && first !== edited)
-        let neutral = FilterProfile.builtins.first { $0.id == "Nikon/Neutral" }!
+        let neutral = FilterProfile(id:"identity",family:"Checks",name:"Identity",values:[:])
             let original = ColourGradeConfiguration(profile: neutral)
             let source = CIImage(
                 color: CIColor(red: 0.72, green: 0.42, blue: 0.27, colorSpace: Engine.space)!

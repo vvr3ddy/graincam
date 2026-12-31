@@ -16,6 +16,9 @@ struct Viewfinder: UIViewRepresentable {
     }
     func makeUIView(context: Context) -> MTKView {
         let view = MTKView(frame: .zero, device: Engine.device)
+        #if DEBUG
+        if FinderCheck.enabled { FinderCheck.mounted = view; FinderCheck.builds += 1 }
+        #endif
         view.addInteraction(context.coordinator)
         view.isPaused = true
         view.enableSetNeedsDisplay = false

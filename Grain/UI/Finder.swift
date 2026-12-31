@@ -39,7 +39,16 @@ struct Finder: View {
         .onChange(of:phase == .active && !roll,initial:true) { _,active in studio.activate(active) }
         .onChange(of:geotag) { _,enabled in studio.geotags.enable(enabled && studio.active) }
         .onChange(of:histogram,initial:true) { _,enabled in studio.histogram = enabled }
-        .task { await studio.load() }
+        .task {
+            await studio.load()
+            #if DEBUG
+            if FinderCheck.enabled {
+                do { try await FinderCheck.run(studio) }
+                catch { print("GRAIN_FINDER_FAILED",error,studio.error ?? "") }
+                exit(0)
+            }
+            #endif
+        }
         .sheet(isPresented:$roll) { Gallery(studio:studio,opening:opening).presentationDragIndicator(.visible) }
         .alert("Camera",isPresented:Binding(get:{studio.error != nil},set:{if !$0 {studio.error = nil}})) {
             Button("Settings") { UIApplication.shared.open(URL(string:UIApplication.openSettingsURLString)!) }
@@ -308,21 +317,21 @@ private struct CameraDrawer<Content:View>: View {
     @State private var expanded = false
     @GestureState private var drag = 0.0
     var body: some View {
-        let compact: CGFloat = panel == .settings ? 390 : panel == .grading ? 260:230
+        let compact: CGFloat = panel == .settings ? 310 : panel == .grading ? 196:204
         let limit = max(120,min(available,540))
-        let height = min(limit,expanded ? limit:compact)
+        let height = min(limit,expanded ? (panel == .grading ? 294:limit):compact)
         VStack(spacing:0) {
             Button {
-                if panel == .grading { dismiss() } else { expanded.toggle() }
+                if expanded { dismiss() } else { expanded = true }
             } label: {
                 Capsule().fill(.secondary).frame(width:36,height:5)
                     .frame(maxWidth:.infinity).frame(height:26).contentShape(Rectangle())
-            }.accessibilityLabel(panel == .grading ? "Close grading":"Resize controls")
+            }.accessibilityLabel(expanded ? "Close panel":"Expand panel")
             .simultaneousGesture(DragGesture(minimumDistance:8).updating($drag) { value,state,_ in
                 state = value.translation.height
             }.onEnded { value in
                 if value.predictedEndTranslation.height > 65 { dismiss() }
-                else if value.translation.height < -15 && panel != .grading { expanded = true }
+                else if value.translation.height < -15 { expanded = true }
             })
             if panel == .grading {
                 ScrollView { content() }.scrollBounceBehavior(.basedOnSize)

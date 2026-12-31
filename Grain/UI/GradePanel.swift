@@ -64,12 +64,12 @@ struct GradePanel: View {
                             }
                             .foregroundStyle(section == tab ? Color.signal : .white)
                         }
-                    }.frame(height: 40)
+                    }.frame(height: 34)
                 }.scrollIndicators(.hidden)
-                Icon("Save recipe", "bookmark") {
+                Button {
                     name = studio.recipe.profile.name
                     naming = true
-                }
+                } label: { Image(systemName:"bookmark").frame(width:42,height:34) }.accessibilityLabel("Save recipe")
             }.padding(.horizontal, 12)
             if section == .looks {
                 ProfileStrip(store: studio.profiles, source: nil, recipe: $studio.recipe)

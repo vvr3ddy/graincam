@@ -125,6 +125,9 @@ import UIKit
         } catch { self.error = error.localizedDescription }
     }
     func activate(_ active: Bool) {
+        #if DEBUG && targetEnvironment(simulator)
+        if FinderCheck.enabled { return }
+        #endif
         self.active = active
         geotags.enable(active && UserDefaults.standard.bool(forKey: "geotag"))
         refresh()

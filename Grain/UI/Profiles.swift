@@ -5,7 +5,7 @@ import SwiftUI
 /// enters the shared cache, so private photos never cross between sessions.
 actor SwatchRenderer {
     static let shared = SwatchRenderer()
-    private let cache = NSCache<NSString, CGImage>()
+    private let cache = NSCache<NSData, CGImage>()
     private lazy var reference: CIImage? = {
         guard let url = Bundle.main.url(forResource:"Reference",withExtension:"jpg"),
               let image = CIImage(contentsOf:url) else { return nil }
@@ -19,7 +19,9 @@ actor SwatchRenderer {
     func purge() { cache.removeAllObjects() }
     func render(_ source: CGImage?, profile: FilterProfile) -> CGImage? {
         guard !Task.isCancelled else { return nil }
-        let key = String(profile.hashValue) as NSString
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let key = try? encoder.encode(profile) as NSData else { return nil }
         if source == nil, let image = cache.object(forKey:key) { return image }
         guard let input = source.map({ CIImage(cgImage:$0) }) ?? reference,
               let image = Engine.render(input,ColourGradeConfiguration(profile:profile,strength:profile.intensity ?? 1)),
@@ -56,7 +58,7 @@ struct ProfileStrip: View {
         store.select(profile)
     }
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 1) {
             ScrollViewReader { scroll in
                 ScrollView(.horizontal) {
                     HStack(spacing: 18) {
@@ -64,7 +66,7 @@ struct ProfileStrip: View {
                             Button(family) { group = family }.fontWeight(.medium)
                                 .foregroundStyle(group == family ? Color.signal : .secondary).id(family)
                         }
-                    }.padding(.horizontal).frame(height: 32)
+                    }.padding(.horizontal).frame(height: 26)
                 }.onAppear {
                     group = recipe.profile.family
                     scroll.scrollTo(group, anchor: .center)
@@ -79,18 +81,18 @@ struct ProfileStrip: View {
                             select(profile)
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
-                                Swatch(source: source, profile: profile).frame(width: 84, height: 54)
+                                Swatch(source: source, profile: profile).frame(width: 76, height: 44)
                                     .clipShape(RoundedRectangle(cornerRadius:6))
                                     .overlay(
                                         RoundedRectangle(cornerRadius:6).strokeBorder(
                                             profile.id == recipe.profile.id ? Color.signal : .clear,
                                             lineWidth: 2))
                                 Text(profile.name).lineLimit(1).minimumScaleFactor(0.6)
-                            }.frame(width: 84).foregroundStyle(.primary)
+                            }.frame(width: 76).foregroundStyle(.primary)
                         }.accessibilityAddTraits(profile.id == recipe.profile.id ? .isSelected:[])
                     }
                 }.padding(.horizontal)
-            }.frame(height: 76).id(group)
+            }.frame(height: 62).id(group)
             HStack {
                 Icon("Favourite profile", store.favourite(recipe.profile) ? "star.fill" : "star") {
                     store.star(recipe.profile)

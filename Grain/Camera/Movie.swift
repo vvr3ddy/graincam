@@ -4,7 +4,7 @@ import CoreImage
 /// Writer and both capture delegates share LiveRenderer.queue. Dimensions stay fixed
 /// during recording even if the drawable changes size.
 final class Movie {
-    let url = URL.documentsDirectory.appending(path:UUID().uuidString+".mov")
+    let url: URL
     private let writer: AVAssetWriter
     private let video: AVAssetWriterInput
     private let audio: AVAssetWriterInput?
@@ -12,6 +12,11 @@ final class Movie {
     private let size: CGSize
     private var start: CMTime?
     init(extent:CGRect, sound:Bool) throws {
+        var directory = URL.documentsDirectory
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--finder-check") { directory = .temporaryDirectory }
+        #endif
+        url = directory.appending(path:UUID().uuidString+".mov")
         let width = Int(extent.width)/2*2, height = Int(extent.height)/2*2
         size = CGSize(width:width,height:height)
         writer = try AVAssetWriter(outputURL:url,fileType:.mov)
@@ -116,7 +121,10 @@ extension Studio {
             return
         }
         guard active,ready,!busy else { return }
-        let sound = UserDefaults.standard.bool(forKey:"movieAudio")
+        var sound = UserDefaults.standard.bool(forKey:"movieAudio")
+        #if DEBUG
+        if FinderCheck.enabled { sound = false }
+        #endif
         if sound && AVCaptureDevice.authorizationStatus(for:.audio) != .authorized {
             AVCaptureDevice.requestAccess(for:.audio) { [weak self] allowed in
                 Task { @MainActor in
@@ -127,6 +135,6 @@ extension Studio {
             return
         }
         recording = true
-        camera.queue.async { [camera] in camera.record(sound:sound) }
+        camera.queue.async { [camera,sound] in camera.record(sound:sound) }
     }
 }
