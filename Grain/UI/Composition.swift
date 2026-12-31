@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreMotion
 import SwiftUI
 
@@ -9,6 +10,7 @@ struct Composition: View {
     @State private var focusTick = 0
     @State private var interaction = 0
     @State private var point: CGPoint?
+    @State private var beepPlayer: AVAudioPlayer?
     @State private var angle = 0.0
     @State private var motion = CMMotionManager()
     static func sensorPoint(x: CGFloat, y: CGFloat, front: Bool, angle: CGFloat) -> CGPoint {
@@ -30,9 +32,48 @@ struct Composition: View {
         let x = min(1, max(0, (crop.minX + location.x / width * crop.width) / native.width))
         let y = min(1, max(0, crop.minY + location.y / height * crop.height))
         studio.focus(Self.sensorPoint(x: x, y: y, front: l.front, angle: studio.previewAngle))
+        focusBeep()
         withAnimation(.snappy(duration: 0.18)) { point = location }
         focusTick += 1
         interaction += 1
+    }
+    // Short descending AF-confirm tick, generated in memory so no audio asset is needed.
+    // Follows the Haptics setting, like the focusTick sensory feedback.
+    private func focusBeep() {
+        guard UserDefaults.standard.bool(forKey: "haptics") else { return }
+        let frames = 3087  // 0.07 s at 44.1 kHz
+        var data = Data()
+        func tag(_ value: String) { data.append(contentsOf: value.utf8) }
+        func u32(_ value: UInt32) {
+            var little = value.littleEndian
+            data.append(Data(bytes: &little, count: 4))
+        }
+        func u16(_ value: UInt16) {
+            var little = value.littleEndian
+            data.append(Data(bytes: &little, count: 2))
+        }
+        tag("RIFF")
+        u32(UInt32(36 + frames * 2))
+        tag("WAVEfmt ")
+        u32(16)
+        u16(1)
+        u16(1)
+        u32(44100)
+        u32(88200)
+        u16(2)
+        u16(16)
+        tag("data")
+        u32(UInt32(frames * 2))
+        for index in 0..<frames {
+            let time = Double(index) / 44100
+            let envelope = exp(-time / 0.02) * min(1, time / 0.003)
+            let sample = Int16(0.3 * envelope * sin(2 * Double.pi * 1568 * time) * 32767)
+            u16(UInt16(bitPattern: sample))
+        }
+        guard let player = try? AVAudioPlayer(data: data) else { return }
+        player.volume = 0.7
+        beepPlayer = player
+        player.play()
     }
     var body: some View {
         GeometryReader { geometry in
@@ -63,9 +104,9 @@ struct Composition: View {
                     if let point,
                         studio.controls.locked || !studio.controls.manualFocus || !studio.controls.manual
                     {
-                        RoundedRectangle(cornerRadius: 6).stroke(Color.signal, lineWidth: 1.5)
-                            .frame(width: 46, height: 46).position(point)
-                            .transition(.scale(scale: 1.35).combined(with: .opacity)).allowsHitTesting(false)
+                        FocusBrackets(locked: studio.controls.locked).position(point)
+                            .transition(.scale(scale: 1.25).combined(with: .opacity))
+                            .allowsHitTesting(false)
                     }
                 }.frame(width: width, height: height).contentShape(Rectangle())
                     .gesture(
@@ -77,6 +118,7 @@ struct Composition: View {
                                 {
                                     studio.controls.holdExposure = false
                                     studio.controls.locked.toggle()
+                                    if studio.controls.locked { focusBeep() }
                                     point = studio.controls.locked ? event.location : nil
                                     interaction += 1
                                 } else {
@@ -144,6 +186,34 @@ struct Composition: View {
                     try? await Task.sleep(for: .milliseconds(33))
                 }
             }
+    }
+}
+
+/// Camera-style corner brackets: neutral white while focusing, app blue once AE/AF is locked.
+private struct FocusBrackets: View {
+    let locked: Bool
+    var body: some View {
+        let inset: CGFloat = 2
+        let far: CGFloat = 52
+        let tick: CGFloat = 15
+        let colour = locked ? Color.signal : Color.white.opacity(0.95)
+        ZStack {
+            Path { path in
+                path.move(to: .init(x: inset + tick, y: inset))
+                path.addLine(to: .init(x: inset, y: inset))
+                path.addLine(to: .init(x: inset, y: inset + tick))
+                path.move(to: .init(x: far - tick, y: inset))
+                path.addLine(to: .init(x: far, y: inset))
+                path.addLine(to: .init(x: far, y: inset + tick))
+                path.move(to: .init(x: far, y: far - tick))
+                path.addLine(to: .init(x: far, y: far))
+                path.addLine(to: .init(x: far - tick, y: far))
+                path.move(to: .init(x: inset + tick, y: far))
+                path.addLine(to: .init(x: inset, y: far))
+                path.addLine(to: .init(x: inset, y: far - tick))
+            }.stroke(colour, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
+            Circle().fill(colour).frame(width: 4, height: 4)
+        }.frame(width: 54, height: 54)
     }
 }
 
