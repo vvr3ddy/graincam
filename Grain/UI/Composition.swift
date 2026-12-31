@@ -31,11 +31,11 @@ struct Composition: View {
                         }.stroke(.white.opacity(0.34), lineWidth: 0.5)
                     }
                     if level && motion.isDeviceMotionAvailable {
-                        Rectangle().fill(abs(angle) < 0.02 ? Color.brass : .white).frame(width: 92, height: 1)
+                        Rectangle().fill(abs(angle) < 0.02 ? Color.signal : .white).frame(width: 92, height: 1)
                             .rotationEffect(.radians(angle))
                     }
                     if let point {
-                        Rectangle().stroke(Color.brass).frame(width: 52, height: 52).position(point)
+                        Rectangle().stroke(Color.signal).frame(width: 52, height: 52).position(point)
                     }
                 }.frame(width: width, height: height).contentShape(Rectangle())
                     .gesture(

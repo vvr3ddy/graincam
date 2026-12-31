@@ -26,7 +26,11 @@ struct PhotoImage: View {
 struct Gallery: View {
     let studio: Studio
     @State private var favourites = false
-    @State private var path = [UUID]()
+    @State private var path: [UUID]
+    init(studio:Studio, opening:UUID? = nil) {
+        self.studio = studio
+        _path = State(initialValue:opening.map { [$0] } ?? [])
+    }
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
@@ -76,7 +80,7 @@ struct Viewer: View {
                 .onTapGesture(count: 2) { withAnimation { zoom = zoom == 1 ? 2 : 1 } }
             Text(shot.date.formatted())
             Text(details).monospacedDigit()
-            Text(shot.edit.strength, format: .percent).foregroundStyle(Color.brass)
+            Text(shot.edit.strength, format: .percent).foregroundStyle(Color.signal)
             Text("Captured · " + shot.capture.profile.family + " · " + shot.capture.profile.name)
             if let lat = shot.latitude, let lon = shot.longitude {
                 Text(String(format: "%.5f, %.5f", lat, lon))

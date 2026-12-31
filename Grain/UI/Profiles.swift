@@ -62,7 +62,7 @@ struct ProfileStrip: View {
                     HStack(spacing: 18) {
                         ForEach(store.groups, id: \.self) { family in
                             Button(family) { group = family }.fontWeight(.medium)
-                                .foregroundStyle(group == family ? Color.brass : .secondary).id(family)
+                                .foregroundStyle(group == family ? Color.signal : .secondary).id(family)
                         }
                     }.padding(.horizontal).frame(height: 32)
                 }.onAppear {
@@ -83,7 +83,7 @@ struct ProfileStrip: View {
                                     .clipShape(RoundedRectangle(cornerRadius:6))
                                     .overlay(
                                         RoundedRectangle(cornerRadius:6).strokeBorder(
-                                            profile.id == recipe.profile.id ? Color.brass : .clear,
+                                            profile.id == recipe.profile.id ? Color.signal : .clear,
                                             lineWidth: 2))
                                 Text(profile.name).lineLimit(1).minimumScaleFactor(0.6)
                             }.frame(width: 84).foregroundStyle(.primary)

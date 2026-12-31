@@ -47,14 +47,14 @@ import UIKit
     var active = false
     var ready = false
     var nativeAspect = 0.75
-    var browsing = false
-    var pro = false { didSet { refresh() } }
+    var panel: FinderPanel? { didSet { refresh() } }
+    func toggle(_ next: FinderPanel) { panel = panel == next ? nil : next }
     var bins = [Int]()
     var peaking = false { didSet { refresh() } }
     var zebra = false { didSet { refresh() } }
     func refresh() {
         camera.renderer.update(
-            recipe, owner: self, diagnostics: pro, zebra: zebra, peaking: peaking)
+            recipe, owner: self, diagnostics: panel == .exposure, zebra: zebra, peaking: peaking)
     }
     var error: String?
     var busy = false

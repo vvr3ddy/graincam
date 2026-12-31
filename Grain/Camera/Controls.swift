@@ -225,7 +225,7 @@ struct ProPanel: View {
                 }
                 if l.zoom.upperBound > l.zoom.lowerBound { dial("Zoom", $studio.controls.zoom, l.zoom) }
             }.padding()
-        }.frame(maxHeight: 214).font(.caption).background(Color.charcoal)
+        }.font(.caption)
     }
 }
 func dial(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, display: String? = nil)

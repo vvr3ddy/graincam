@@ -20,12 +20,13 @@ import Foundation
     }
     var all: [FilterProfile] { FilterProfile.builtins + state.custom }
     var groups: [String] {
-        FilterProfile.builtins.map(\.family).reduce(into: ["Favourites", "Recent", "Custom"]) {
+        FilterProfile.builtins.map(\.family).reduce(into: ["Favourites", "Recent", "Custom", "Film stocks"]) {
             if !$0.contains($1) { $0.append($1) }
         }
     }
     func profiles(in group: String) -> [FilterProfile] {
         switch group {
+        case "Film stocks": all.filter { $0.family == "Kodak" || $0.family == "Fujifilm" }
         case "Favourites": all.filter { favourite($0) }
         case "Recent": state.recent.compactMap { id in all.first { $0.id == id } }
         default: all.filter { $0.family == group }

@@ -15,7 +15,7 @@ struct Preferences: View {
     @AppStorage("geotag") private var geotag = false
     @AppStorage("original") private var original = false
     @AppStorage("processed") private var processed = false
-    @Environment(\.dismiss) private var dismiss
+    let dismiss: () -> Void
     var body: some View {
         NavigationStack {
             Form {
@@ -63,7 +63,7 @@ struct Preferences: View {
                         "Independent creative interpretations. Camera and film names describe inspiration. Grain is unaffiliated with those manufacturers."
                     )
                 }
-            }.navigationTitle("Settings").toolbar { Button("Done") { dismiss() } }
+            }.navigationTitle("Settings").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
         }
     }
 }

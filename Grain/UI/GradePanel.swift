@@ -62,7 +62,7 @@ struct GradePanel: View {
                                 channel = 0
                                 section = tab
                             }
-                            .foregroundStyle(section == tab ? Color.brass : .white)
+                            .foregroundStyle(section == tab ? Color.signal : .white)
                         }
                     }.frame(height: 40)
                 }.scrollIndicators(.hidden)
@@ -140,7 +140,7 @@ private struct CurvePad: View {
                     path.addQuadCurve(
                         to: CGPoint(x: width, y: 0),
                         control: CGPoint(x: width / 2, y: height * (0.5 - value / 2)))
-                }.stroke(Color.brass, lineWidth: 2)
+                }.stroke(Color.signal, lineWidth: 2)
                 Circle().fill(.white).frame(width: 14).position(x: width / 2, y: height * (0.5 - value / 4))
             }.contentShape(Rectangle()).gesture(
                 DragGesture(minimumDistance: 0).onChanged { event in
