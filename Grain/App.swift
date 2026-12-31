@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Page: String, Identifiable {
-    case gallery, profiles, settings
+    case gallery, settings
     var id: String { rawValue }
 }
 
@@ -34,6 +34,7 @@ struct Icon: View {
 
 struct Finder: View {
     @Environment(\.scenePhase) var phase
+    @State var browsing = false
     @State var pro = false
     @State var studio = Studio()
     @State private var page: Page?
@@ -42,7 +43,12 @@ struct Finder: View {
             HStack {
                 Icon("Gallery", "square.grid.2x2") { page = .gallery }
                 Spacer()
-                Button("G R A I N") { page = .profiles }
+                Button { browsing.toggle(); pro = false } label: {
+                    VStack {
+                        Text(studio.recipe.profile.family.uppercased()).font(.caption2).tracking(2)
+                        Text(studio.recipe.profile.name).font(.headline)
+                    }
+                }
                 Spacer()
                 Icon("Settings", "gearshape") { page = .settings }
             }
@@ -50,9 +56,10 @@ struct Finder: View {
                 Color.black
                 if let frame = studio.frame { Image(decorative: frame, scale: 1).resizable().scaledToFit() }
             }
+            if browsing { ProfileStrip(store:studio.profiles,source:studio.sample,recipe:$studio.recipe) }
             if pro { ProPanel(studio: studio) }
             HStack {
-                Icon("Controls", "slider.horizontal.3") { pro.toggle() }
+                Icon("Controls", "slider.horizontal.3") { pro.toggle(); browsing = false }
                 if studio.limits.flash { Icon("Flash", studio.controls.flash ? "bolt.fill" : "bolt.slash") { studio.controls.flash.toggle() } }
                 Spacer()
                 Menu(String(format:"%.1f×",studio.controls.zoom)) {

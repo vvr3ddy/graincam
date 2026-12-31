@@ -3,6 +3,8 @@ import UIKit
 import CoreImage
 
 @MainActor @Observable final class Studio {
+    let profiles = ProfileStore()
+    var sample: CGImage?
     let camera = Camera()
     var recipe = Recipe(profile: FilterProfile.builtins[0]) {
         didSet { camera.queue.async { [camera, recipe] in camera.update(recipe) } }
@@ -126,6 +128,12 @@ final class Camera: NSObject, @unchecked Sendable, AVCaptureVideoDataOutputSampl
         let source = CIImage(cvPixelBuffer: buffer)
         let scale = min(1, 1080 / source.extent.width)
         let image = source.transformed(by: .init(scaleX: scale, y: scale))
+        if tick % 6 == 0 {
+            let factor = 200 / image.extent.width
+            let small = image.transformed(by:.init(scaleX:factor,y:factor))
+            let sample = context.createCGImage(small,from:small.extent)
+            Task { @MainActor [weak owner] in owner?.sample = sample }
+        }
         let processed = look.map { Engine.render(image,$0,cube:cube) } ?? image
         guard let frame = context.createCGImage(processed, from: processed.extent) else { return }
         Task { @MainActor [weak owner] in owner?.frame = frame }
