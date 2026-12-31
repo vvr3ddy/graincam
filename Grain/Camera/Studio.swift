@@ -43,7 +43,7 @@ import UIKit
     var readings = Readings()
     var histogram = false { didSet { refresh() } }
     func switchLens(_ id:String) {
-        guard !busy, lens != id else { return }
+        guard !busy, !recording, lens != id else { return }
         camera.queue.async { [camera] in camera.change(id) }
     }
     func focus(_ point:CGPoint, focusOnly:Bool = false) {
@@ -73,12 +73,16 @@ import UIKit
     }
     var error: String?
     var busy = false
+    var recording = false
+    var finishing = false
+    var movies = [URL]()
     var shots: [Shot] = []
     func replace(_ shot: Shot) {
         if let index = shots.firstIndex(where: { $0.id == shot.id }) { shots[index] = shot }
     }
     func load() async {
         do {
+            movies = try await PhotoLibrary.shared.movieFiles()
             shots = try await PhotoLibrary.shared.list()
             for shot in shots where !FileManager.default.fileExists(atPath: shot.developed.path) {
                 try await PhotoLibrary.shared.develop(shot)
@@ -128,6 +132,7 @@ import UIKit
             if active { camera.start() } else { camera.stop() }
         }
         if !active {
+            if recording { toggleMovie() }
             ready = false
             timer?.cancel()
             countdown = 0

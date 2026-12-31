@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 
 struct PhotoImage: View {
@@ -53,6 +54,7 @@ struct Gallery: View {
                         description: Text("Your local captures appear here."))
                 }
             }.navigationTitle("Roll").toolbar {
+                if !studio.movies.isEmpty { NavigationLink("Movies") { MovieList(studio:studio) } }
                 Icon("Favourites", favourites ? "heart.fill" : "heart") { favourites.toggle() }
             }.navigationDestination(for: UUID.self) { id in
                 if let shot = studio.shots.first(where: { $0.id == id }) {
@@ -140,5 +142,48 @@ struct Viewer: View {
                 message = "Saved a copy to Photos."
             } catch { message = error.localizedDescription }
         }
+    }
+}
+
+private struct MovieList: View {
+    let studio: Studio
+    @State private var message: String?
+    @State private var deleting: URL?
+    var body: some View {
+        List(studio.movies,id:\.self) { url in
+            NavigationLink {
+                MoviePlayer(url:url)
+                    .toolbar {
+                        ShareLink(item:url)
+                        Button("Save to Photos") {
+                            Task {
+                                do { try await PhotoLibrary.shared.export([url]); message = "Copy saved to Photos." }
+                                catch { message = error.localizedDescription }
+                            }
+                        }
+                    }.alert("Movie",isPresented:Binding(get:{message != nil},set:{ if !$0 {message = nil} })) {
+                        Button("Close") {}
+                    } message: { Text(message ?? "") }
+            } label: {
+                Label((try? url.resourceValues(forKeys:[.creationDateKey]).creationDate)?.formatted() ?? "Movie",systemImage:"film")
+            }.swipeActions {
+                Button("Delete",role:.destructive) { deleting = url }
+            }
+        }.navigationTitle("Movies")
+        .confirmationDialog("Delete local movie?",isPresented:Binding(get:{deleting != nil},set:{if !$0 { deleting = nil }}),presenting:deleting) { url in
+            Button("Delete",role:.destructive) {
+                do { try FileManager.default.removeItem(at:url); studio.movies.removeAll { $0 == url } }
+                catch { message = error.localizedDescription }
+            }
+        }
+    }
+}
+
+private struct MoviePlayer:View {
+    let url:URL
+    @State private var player:AVPlayer?
+    var body:some View {
+        VideoPlayer(player:player).onAppear { player = AVPlayer(url:url); player?.play() }
+            .onDisappear { player?.pause(); player = nil }
     }
 }

@@ -7,6 +7,8 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
     let queue = DispatchQueue(label: "grain.camera", qos: .userInitiated)
     weak var owner: Studio?
     let session = AVCaptureSession()
+    let audioOutput = AVCaptureAudioDataOutput()
+    var microphoneInput: AVCaptureDeviceInput?
     let video = AVCaptureVideoDataOutput()
     let photo = AVCapturePhotoOutput()
     let renderer = LiveRenderer()
@@ -50,6 +52,7 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
         queue.async { [self] in
             guard wanted else { return }
             if interrupted {
+                Task { @MainActor [weak owner] in if owner?.recording == true { owner?.toggleMovie() } }
                 fail("Camera interrupted. Waiting for access.")
             } else if !session.isRunning {
                 start()

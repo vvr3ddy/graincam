@@ -5,13 +5,36 @@ extension FilterProfile {
     static let builtins: [Self] = {
         var profiles = [Self]()
         var family = "Ricoh"
+        
         func add(
-            _ name: String, _ contrast: Double, _ saturation: Double, _ warmth: Double, _ green: Double,
-            _ shadows: Double, _ grain: Double, _ roll: Double, _ extra: [Parameter: Double] = [:]
+            _ name: String,
+            _ contrast: Double,
+            _ saturation: Double,
+            _ warmth: Double,
+            _ green: Double,
+            _ shadows: Double,
+            _ grain: Double,
+            _ roll: Double,
+            cubeStrength: Double? = nil,
+            _ extra: [Parameter: Double] = [:]
         ) {
-            var p = FilterProfile(id: family + "/" + name, family: family, name: name, values: [:])
+            var p = FilterProfile(
+                id: family + "/" + name,
+                family: family,
+                name: name,
+                values: [:]
+            )
+
             p.cube = FilmCube(rawValue: family)
-            p[.lut] = name == "Neutral" || saturation == -100 ? 0 : 0.65
+
+            let defaultCubeStrength =
+                name == "Neutral" ? 0.0 : 0.65
+
+            p[.lut] = min(
+                1,
+                max(0, cubeStrength ?? defaultCubeStrength)
+            )
+
             p[.contrast] = contrast / 100
             p[.saturation] = saturation / 100
             p[.temperature] = warmth / 100
@@ -19,9 +42,14 @@ extension FilterProfile {
             p[.shadows] = shadows / 100
             p[.grain] = grain / 100
             p[.rolloff] = roll / 100
-            for (key, value) in extra { p[key] = value / 100 }
+
+            for (key, value) in extra {
+                p[key] = value / 100
+            }
+
             profiles.append(p)
         }
+
         add("Positive Film", 22, 14, 12, 9, -9, 12, 25, [.red: 8, .hue: -4])
         add("Negative Film", 11, -17, 18, -7, 16, 23, 49, [.fade: 19, .blue: 12])
         add("Bleach Bypass", 42, -66, -9, 3, -6, 29, 11, [.vignette: 27])

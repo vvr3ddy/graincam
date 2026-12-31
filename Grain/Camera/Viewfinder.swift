@@ -33,7 +33,7 @@ struct Viewfinder: UIViewRepresentable {
     }
 }
 
-final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     let queue = DispatchQueue(label: "grain.frames", qos: .userInteractive)
     private let commands = Engine.device?.makeCommandQueue()
     private let slots = DispatchSemaphore(value: 2)
@@ -84,10 +84,24 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             self.recipe = recipe
         }
     }
+    var recordSound: Bool?
+    private var movie: Movie?
+    func finishMovie(_ failure:String? = nil) {
+        recordSound = nil
+        let complete: @Sendable (URL?,String?) -> Void = { [weak owner] url,message in
+            Task { @MainActor in
+                guard let camera = owner?.camera else { return }
+                camera.queue.async { camera.movieFinished(url,failure ?? message) }
+            }
+        }
+        if let movie { movie.finish(complete) } else { complete(nil,failure) }
+        movie = nil
+    }
     func captureOutput(
         _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
         from connection: AVCaptureConnection
     ) {
+        if output is AVCaptureAudioDataOutput { movie?.appendAudio(sampleBuffer); return }
         guard let recipe, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer),
             let layer, slots.wait(timeout: .now()) == .success
         else { return }
@@ -96,6 +110,13 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             return
         }
         let source = CIImage(cvPixelBuffer: buffer)
+        if let sound = recordSound {
+            do {
+                guard let frame = Engine.render(source,recipe,parameters:parameters) else { throw MovieError.write }
+                if movie == nil { movie = try Movie(extent:frame.extent,sound:sound) }
+                try movie?.append(frame,at:sampleBuffer.presentationTimeStamp)
+            } catch { finishMovie(error.localizedDescription) }
+        }
         let target = CGSize(width: drawable.texture.width, height: drawable.texture.height)
         let bounds = recipe.bounds(source.extent.size)
         let scale = min(target.width / bounds.width, target.height / bounds.height)

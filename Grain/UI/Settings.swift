@@ -13,6 +13,7 @@ struct Preferences: View {
     @AppStorage("haptics") private var haptics = true
     @AppStorage("silent") private var silent = false
     @AppStorage("geotag") private var geotag = false
+    @AppStorage("movieAudio") private var movieAudio = false
     @AppStorage("original") private var original = false
     @AppStorage("processed") private var processed = false
     let dismiss: () -> Void
@@ -44,6 +45,7 @@ struct Preferences: View {
                     if studio.limits.heif { Toggle("HEIF original", isOn: $heif) }
                     Toggle("Thirds grid", isOn: $grid)
                     Toggle("Horizon", isOn: $level)
+                    Toggle("Movie audio",isOn:$movieAudio).disabled(studio.recording)
                     Toggle("Haptics", isOn: $haptics)
                     if studio.limits.sound { Toggle("Silent shutter", isOn: $silent) }
                     Toggle("Geotag photos", isOn: $geotag)

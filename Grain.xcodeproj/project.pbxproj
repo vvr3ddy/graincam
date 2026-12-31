@@ -126,7 +126,8 @@
 			buildSettings = {
 				DEVELOPMENT_TEAM = HG428DR3K7;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Use the camera for the live viewfinder and photographs.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record sound with movies when movie audio is enabled.";
+                INFOPLIST_KEY_NSCameraUsageDescription = "Use the camera for the live viewfinder and photographs.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Attach your location to photographs when geotagging is enabled.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save the copies you choose to Photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -143,7 +144,8 @@
 			buildSettings = {
 				DEVELOPMENT_TEAM = HG428DR3K7;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Use the camera for the live viewfinder and photographs.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record sound with movies when movie audio is enabled.";
+                INFOPLIST_KEY_NSCameraUsageDescription = "Use the camera for the live viewfinder and photographs.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Attach your location to photographs when geotagging is enabled.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save the copies you choose to Photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
