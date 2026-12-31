@@ -63,6 +63,23 @@ extension Camera {
             photo.isPortraitEffectsMatteDeliveryEnabled = true
         }
     }
+    static func megapixels(_ dimensions: CMVideoDimensions) -> Int {
+        let mp = Int((Double(dimensions.width) * Double(dimensions.height) / 1_000_000).rounded())
+        // 8064×6048 is 48.8 MP of pixels but marketed as the 48 MP size.
+        return mp == 49 ? 48 : mp
+    }
+    /// The size the user's resolution setting resolves to on the current lens:
+    /// the largest supported size at or below the chosen megapixels, or the
+    /// device maximum when no usable choice is stored.
+    func chosenDimensions() -> CMVideoDimensions {
+        guard let device, !device.activeFormat.supportedMaxPhotoDimensions.isEmpty else {
+            return photo.maxPhotoDimensions
+        }
+        let sizes = device.activeFormat.supportedMaxPhotoDimensions
+        let wanted = UserDefaults.standard.integer(forKey: "resolutionMP")
+        guard wanted > 0 else { return sizes.last ?? photo.maxPhotoDimensions }
+        return sizes.last { Self.megapixels($0) <= wanted } ?? sizes.first!
+    }
     var rawFormat: OSType? {
         let formats = photo.availableRawPhotoPixelFormatTypes
         return formats.first(where: AVCapturePhotoOutput.isAppleProRAWPixelFormat)
@@ -84,7 +101,9 @@ extension Camera {
             settings = AVCapturePhotoSettings(format: format)
             settings.photoQualityPrioritization = request.mode == .night ? .quality : .balanced
         }
-        settings.maxPhotoDimensions = photo.maxPhotoDimensions
+        // RAW stays at full sensor size; other modes honour the resolution setting.
+        settings.maxPhotoDimensions =
+            request.mode == .raw ? photo.maxPhotoDimensions : chosenDimensions()
         if request.mode == .portrait {
             guard photo.isPortraitEffectsMatteDeliveryEnabled else {
                 return fail("Portrait unavailable on this lens.")

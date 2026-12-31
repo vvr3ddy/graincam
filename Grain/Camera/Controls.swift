@@ -26,6 +26,8 @@ struct Limits {
     var depth = false
     var raw = false
     var heif = false
+    // Distinct megapixel sizes supported by the current lens, ascending.
+    var resolutions = [Int]()
 }
 struct Controls {
     var iso = 100.0
@@ -50,6 +52,31 @@ extension Camera {
                 .builtInDualWideCamera, .builtInTripleCamera, .builtInTrueDepthCamera,
             ], mediaType: .video, position: .unspecified
         ).devices
+    }
+    static func lensLabel(_ device: AVCaptureDevice) -> String {
+        let position =
+            device.position == .back ? "Back" : device.position == .front ? "Front" : "External"
+        let kind: String
+        switch device.deviceType {
+        case .builtInWideAngleCamera: kind = "Wide"
+        case .builtInUltraWideCamera: kind = "Ultra Wide"
+        case .builtInTelephotoCamera: kind = "Telephoto"
+        case .builtInDualCamera: kind = "Dual"
+        case .builtInDualWideCamera: kind = "Dual Wide"
+        case .builtInTripleCamera: kind = "Triple"
+        case .builtInTrueDepthCamera: kind = "TrueDepth"
+        default: kind = device.localizedName
+        }
+        var label = position + " · " + kind
+        if device.isVirtualDevice { label += " (Auto)" }
+        let singles: [AVCaptureDevice.DeviceType] = [
+            .builtInWideAngleCamera, .builtInUltraWideCamera, .builtInTelephotoCamera,
+        ]
+        let horizontal = Double(device.activeFormat.videoFieldOfView)
+        if singles.contains(device.deviceType), horizontal > 0, horizontal < 180 {
+            label += String(format: " ≈%.0fmm", 18 / tan(horizontal * .pi / 360))
+        }
+        return label
     }
     func change(_ id: String) {
         guard pending == nil else { return }
@@ -81,10 +108,7 @@ extension Camera {
             devices.first { $0.position != d.position && $0.deviceType == .builtInWideAngleCamera }?.uniqueID
             ?? devices.first { $0.position != d.position }?.uniqueID
         l.lenses = Dictionary(
-            uniqueKeysWithValues: devices.map {
-                let kind = $0.isVirtualDevice ? "Auto" : "Physical"
-                return ($0.uniqueID, kind + " · " + $0.localizedName)
-            })
+            uniqueKeysWithValues: devices.map { ($0.uniqueID, Self.lensLabel($0)) })
         l.multiplier = d.displayVideoZoomFactorMultiplier
         l.stops =
             d.virtualDeviceSwitchOverVideoZoomFactors.map(\.doubleValue)
@@ -119,6 +143,8 @@ extension Camera {
         l.raw = rawFormat != nil
         l.depth = photo.isPortraitEffectsMatteDeliveryEnabled
         l.heif = photo.availablePhotoCodecTypes.contains(.hevc)
+        l.resolutions = Array(Set(f.supportedMaxPhotoDimensions.map { Self.megapixels($0) }))
+            .sorted()
         l.sound = photo.isShutterSoundSuppressionSupported
         var values = Controls()
         values.zoom = d.videoZoomFactor

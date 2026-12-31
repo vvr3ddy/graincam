@@ -8,6 +8,7 @@ struct Preferences: View {
     @AppStorage("mode") private var mode = Mode.photo.rawValue
     @AppStorage("preferredLens") private var lens = ""
     @AppStorage("heif") private var heif = false
+    @AppStorage("resolutionMP") private var resolution = 0
     @AppStorage("grid") private var grid = true
     @AppStorage("level") private var level = false
     @AppStorage("haptics") private var haptics = true
@@ -42,7 +43,11 @@ struct Preferences: View {
                     }
                     Picker("Lens", selection: $lens) {
                         Text("System default").tag("")
-                        ForEach(studio.limits.lenses.keys.sorted(), id: \.self) { id in
+                        ForEach(
+                            studio.limits.lenses.keys.sorted {
+                                (studio.limits.lenses[$0] ?? $0) < (studio.limits.lenses[$1] ?? $1)
+                            }, id: \.self
+                        ) { id in
                             Text(studio.limits.lenses[id] ?? id).tag(id)
                         }
                     }
@@ -57,6 +62,21 @@ struct Preferences: View {
                 }
                 Section("Camera") {
                     if studio.limits.heif { Toggle("HEIF original", isOn: $heif) }
+                    if studio.limits.resolutions.count > 1 {
+                        Picker(
+                            "Resolution",
+                            selection: Binding(
+                                get: {
+                                    studio.limits.resolutions.contains(resolution)
+                                        ? resolution : studio.limits.resolutions.last ?? 0
+                                },
+                                set: { resolution = $0 })
+                        ) {
+                            ForEach(studio.limits.resolutions.reversed(), id: \.self) { mp in
+                                Text("\(mp) MP").tag(mp)
+                            }
+                        }
+                    }
                     Toggle("Thirds grid", isOn: $grid)
                     Toggle("Horizon", isOn: $level)
                     Toggle("Movie audio", isOn: $movieAudio).disabled(studio.recording)
