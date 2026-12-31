@@ -19,12 +19,10 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
         timer.schedule(deadline: .now(), repeating: .milliseconds(250))
         timer.setEventHandler { [weak self] in
             guard let self, let device = self.device else { return }
-            let value = String(
-                format: "ISO %.0f    1/%.0f s    %+.1f EV", device.iso, 1 / device.exposureDuration.seconds,
-                device.exposureTargetOffset)
+            let value = Readings(device)
             let flash = device.isFlashAvailable && self.photo.supportedFlashModes.contains(.on)
             Task { @MainActor [weak owner = self.owner] in
-                owner?.meter = value
+                if owner?.readings != value { owner?.readings = value }
                 if owner?.limits.flash != flash { owner?.limits.flash = flash }
             }
         }

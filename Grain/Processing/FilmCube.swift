@@ -1,10 +1,17 @@
+
 import CoreImage
 import Foundation
+import simd
 
-/// A small, smooth cross-channel transform for each family. The values describe
-/// creative shadow split, highlight split and foliage saturation, respectively.
-/// Cubes are generated once and shared between preview and export.
+/// Family-level creative colour transforms.
+///
+/// Each cube provides a subtle base colour character.
+/// Individual FilterProfiles provide the additional film-stock
+/// and photographic characteristics.
+///
+/// Cube ordering: blue outermost, green middle, red innermost.
 enum FilmCube: String, Codable, CaseIterable {
+
     case ricoh = "Ricoh"
     case pentax = "Pentax"
     case leica = "Leica"
@@ -15,47 +22,164 @@ enum FilmCube: String, Codable, CaseIterable {
     case sony = "Sony"
     case creative = "Creative"
 
-    private var bias: SIMD3<Float> {
+    private struct Look {
+        let shadowSplit: Float
+        let highlightSplit: Float
+        let foliageSaturation: Float
+    }
+
+    private var look: Look {
         switch self {
-        case .ricoh: [-0.042, 0.046, -0.18]
-        case .pentax: [0.018, 0.060, 0.14]
-        case .leica: [-0.012, 0.031, -0.08]
-        case .nikon: [-0.021, 0.008, 0.06]
-        case .fujifilm: [-0.048, 0.030, -0.12]
-        case .kodak: [-0.013, 0.075, -0.06]
-        case .canon: [0.003, 0.043, -0.03]
-        case .sony: [-0.029, 0.005, 0.02]
-        case .creative: [-0.070, 0.068, -0.11]
+        case .ricoh:
+            Look(shadowSplit: -0.042, highlightSplit: 0.046, foliageSaturation: -0.18)
+
+        case .pentax:
+            Look(shadowSplit: 0.018, highlightSplit: 0.060, foliageSaturation: 0.14)
+
+        case .leica:
+            Look(shadowSplit: -0.012, highlightSplit: 0.031, foliageSaturation: -0.08)
+
+        case .nikon:
+            Look(shadowSplit: -0.021, highlightSplit: 0.008, foliageSaturation: 0.06)
+
+        case .fujifilm:
+            Look(shadowSplit: -0.048, highlightSplit: 0.030, foliageSaturation: -0.12)
+
+        case .kodak:
+            Look(shadowSplit: -0.013, highlightSplit: 0.075, foliageSaturation: -0.06)
+
+        case .canon:
+            Look(shadowSplit: 0.003, highlightSplit: 0.043, foliageSaturation: -0.03)
+
+        case .sony:
+            Look(shadowSplit: -0.029, highlightSplit: 0.005, foliageSaturation: 0.02)
+
+        case .creative:
+            Look(shadowSplit: -0.070, highlightSplit: 0.068, foliageSaturation: -0.11)
         }
     }
+
     private static let dimension = 17
-    private static let tables = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.data()) })
-    private func data() -> Data {
-        let axis = (0..<Self.dimension).map { Float($0) / Float(Self.dimension - 1) }
-        let bias = bias
+
+    /// Generated once and reused by every camera preview and export.
+    private static let tables: [FilmCube: Data] = {
+        Dictionary(
+            uniqueKeysWithValues: allCases.map {
+                ($0, $0.makeCubeData())
+            }
+        )
+    }()
+
+    private func smoothstep(
+        _ edge0: Float,
+        _ edge1: Float,
+        _ value: Float
+    ) -> Float {
+        let t = min(1, max(0, (value - edge0) / (edge1 - edge0)))
+        return t * t * (3 - 2 * t)
+    }
+
+    private func makeCubeData() -> Data {
+
+        let look = look
+
+        let axis = (0..<Self.dimension).map {
+            Float($0) / Float(Self.dimension - 1)
+        }
+
         var table = [Float]()
-        table.reserveCapacity(Self.dimension * Self.dimension * Self.dimension * 4)
+        table.reserveCapacity(
+            Self.dimension * Self.dimension * Self.dimension * 4
+        )
+
         for blue in axis {
             for green in axis {
                 for red in axis {
-                    let y = red * 0.2126 + green * 0.7152 + blue * 0.0722
-                    let split = 4 * y * (1 - y) * (bias.x * (1 - y) + bias.y * y)
-                    let foliage = max(0, green - max(red, blue))
-                    table.append(min(1, max(0, red + split)))
-                    table.append(min(1, max(0, green + foliage * bias.z)))
-                    table.append(min(1, max(0, blue - split)))
+
+                    // Perceptual luminance approximation.
+                    let luminance =
+                        red * 0.2126 +
+                        green * 0.7152 +
+                        blue * 0.0722
+
+                    // Independent shadow and highlight weighting.
+                    let shadowWeight =
+                        1 - smoothstep(0.08, 0.72, luminance)
+
+                    let highlightWeight =
+                        smoothstep(0.28, 0.92, luminance)
+
+                    let split =
+                        look.shadowSplit * shadowWeight +
+                        look.highlightSplit * highlightWeight
+
+                    // Red/cyan tonal separation.
+                    var r = red * (1 + split)
+                    var g = green
+                    var b = blue * (1 - split)
+
+                    // Detect green-dominant pixels.
+                    let greenDominance =
+                        green - max(red, blue)
+
+                    let foliageMask =
+                        smoothstep(0.015, 0.18, greenDominance) *
+                        smoothstep(0.08, 0.35, green)
+
+                    // Adjust green-region saturation around luminance
+                    // instead of independently pushing the green channel.
+                    let foliageMultiplier =
+                        1 + look.foliageSaturation * foliageMask
+
+                    r = luminance + (r - luminance) * foliageMultiplier
+                    g = luminance + (g - luminance) * foliageMultiplier
+                    b = luminance + (b - luminance) * foliageMultiplier
+
+                    // Clamp output to the cube's valid range.
+                    table.append(min(1, max(0, r)))
+                    table.append(min(1, max(0, g)))
+                    table.append(min(1, max(0, b)))
                     table.append(1)
                 }
             }
         }
-        return table.withUnsafeBytes { Data($0) }
+
+        return table.withUnsafeBytes {
+            Data($0)
+        }
     }
 
-    func apply(to image: CIImage, strength: Double) -> CIImage {
-        guard strength > 0, let data = Self.tables[self] else { return image }
+    func apply(
+        to image: CIImage,
+        strength: Double
+    ) -> CIImage {
+
+        let amount = min(1, max(0, strength))
+
+        guard amount > 0,
+              let data = Self.tables[self]
+        else {
+            return image
+        }
+
         let transformed = image.applyingFilter(
-            "CIColorCube", parameters: ["inputCubeDimension": Self.dimension, "inputCubeData": data])
+            "CIColorCube",
+            parameters: [
+                "inputCubeDimension": Self.dimension,
+                "inputCubeData": data
+            ]
+        )
+
+        guard amount < 1 else {
+            return transformed
+        }
+
         return image.applyingFilter(
-            "CIDissolveTransition", parameters: ["inputTargetImage": transformed, "inputTime": strength])
+            "CIDissolveTransition",
+            parameters: [
+                "inputTargetImage": transformed,
+                "inputTime": amount
+            ]
+        )
     }
 }

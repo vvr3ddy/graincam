@@ -6,7 +6,15 @@ struct Limits {
     var time: ClosedRange<Double>?
     var bias: ClosedRange<Double>?
     var zoom = 1.0...1.0
-    var point = false
+    var stops = [Double]()
+    var multiplier = 1.0
+    var opposite: String?
+    var front = false
+    var focusPoint = false
+    var exposurePoint = false
+    var canFocus = false
+    var canHoldExposure = false
+    var point: Bool { focusPoint || exposurePoint }
     var manualFocus = false
     var lock = false
     var balance = false
@@ -26,6 +34,7 @@ struct Controls {
     var focus = 0.5
     var manualFocus = false
     var locked = false
+    var holdExposure = false
     var balanced = false
     var kelvin = 5200.0
     var tint = 0.0
@@ -64,7 +73,15 @@ extension Camera {
         guard let d = device else { return }
         var l = Limits()
         let f = d.activeFormat
-        l.lenses = Dictionary(uniqueKeysWithValues: Self.lenses().map { ($0.uniqueID, $0.localizedName) })
+        let devices = Self.lenses()
+        l.front = d.position == .front
+        l.opposite = devices.first { $0.position != d.position && $0.deviceType == .builtInWideAngleCamera }?.uniqueID ?? devices.first { $0.position != d.position }?.uniqueID
+        l.lenses = Dictionary(uniqueKeysWithValues:devices.map {
+            let kind = $0.isVirtualDevice ? "Auto" : "Physical"
+            return ($0.uniqueID,kind + " · " + $0.localizedName)
+        })
+        l.multiplier = d.displayVideoZoomFactorMultiplier
+        l.stops = d.virtualDeviceSwitchOverVideoZoomFactors.map(\.doubleValue) + f.secondaryNativeResolutionZoomFactors.map { Double($0) }
         if d.isExposureModeSupported(.custom) && d.isExposureModeSupported(.continuousAutoExposure) {
             l.iso = Double(f.minISO)...Double(f.maxISO)
             l.time = f.minExposureDuration.seconds...f.maxExposureDuration.seconds
@@ -72,8 +89,11 @@ extension Camera {
         if d.minExposureTargetBias < d.maxExposureTargetBias {
             l.bias = Double(d.minExposureTargetBias)...Double(d.maxExposureTargetBias)
         }
-        l.zoom = d.minAvailableVideoZoomFactor...min(10, d.maxAvailableVideoZoomFactor)
-        l.point = d.isFocusPointOfInterestSupported || d.isExposurePointOfInterestSupported
+        l.zoom = d.minAvailableVideoZoomFactor...d.maxAvailableVideoZoomFactor
+        l.canFocus = d.isFocusModeSupported(.continuousAutoFocus)
+        l.focusPoint = d.isFocusPointOfInterestSupported && l.canFocus
+        l.exposurePoint = d.isExposurePointOfInterestSupported && d.isExposureModeSupported(.continuousAutoExposure)
+        l.canHoldExposure = d.isExposureModeSupported(.locked) && d.isExposureModeSupported(.continuousAutoExposure)
         l.manualFocus =
             d.isLockingFocusWithCustomLensPositionSupported && d.isFocusModeSupported(.continuousAutoFocus)
         l.balance =
@@ -95,6 +115,7 @@ extension Camera {
         values.iso = Double(d.iso)
         values.time = max(
             f.minExposureDuration.seconds, min(d.exposureDuration.seconds, f.maxExposureDuration.seconds))
+        values.holdExposure = d.exposureMode == .locked && d.focusMode != .locked
         values.manual = d.exposureMode == .custom && l.iso != nil
         values.manualFocus = d.focusMode == .locked && l.manualFocus
         values.locked = d.focusMode == .locked && d.exposureMode == .locked && l.lock
@@ -111,42 +132,43 @@ extension Camera {
             owner?.lens = d.uniqueID
         }
     }
-    func apply(_ v: Controls, point: CGPoint? = nil) {
+    func apply(_ v: Controls, point: CGPoint? = nil, focusOnly: Bool = false) {
         guard let d = device else { return }
         do {
             try d.lockForConfiguration()
             defer { d.unlockForConfiguration() }
             let f = d.activeFormat
             if v.zoom != current.zoom {
-                d.videoZoomFactor = max(
-                    d.minAvailableVideoZoomFactor, min(d.maxAvailableVideoZoomFactor, v.zoom))
+                let target = max(d.minAvailableVideoZoomFactor,min(d.maxAvailableVideoZoomFactor,v.zoom))
+                if d.isRampingVideoZoom { d.cancelVideoZoomRamp() }
+                d.ramp(toVideoZoomFactor:target,withRate:8)
             }
             if let point, !v.locked {
                 if d.isFocusPointOfInterestSupported && !v.manualFocus { d.focusPointOfInterest = point }
-                if d.isExposurePointOfInterestSupported && !v.manual { d.exposurePointOfInterest = point }
+                if !focusOnly && !v.manual && !v.holdExposure && d.isExposurePointOfInterestSupported {
+                    d.exposurePointOfInterest = point
+                }
             }
-            if v.locked && !current.locked && d.isFocusModeSupported(.locked)
-                && d.isExposureModeSupported(.locked)
-            {
+            if v.locked && !current.locked && d.isFocusModeSupported(.locked) {
                 d.focusMode = .locked
-                d.exposureMode = .locked
             } else if !v.locked {
                 if v.manualFocus && d.isLockingFocusWithCustomLensPositionSupported {
-                    d.setFocusModeLocked(lensPosition: Float(v.focus))
-                } else if d.isFocusModeSupported(.continuousAutoFocus)
-                    && (point != nil || current.manualFocus || current.locked)
-                {
+                    if !current.manualFocus || current.focus != v.focus { d.setFocusModeLocked(lensPosition:Float(v.focus)) }
+                } else if d.isFocusModeSupported(.continuousAutoFocus) && (point != nil || current.manualFocus || current.locked) {
                     d.focusMode = .continuousAutoFocus
                 }
+            }
+            let hold = v.locked || v.holdExposure
+            let held = current.locked || current.holdExposure
+            if hold && !held && d.isExposureModeSupported(.locked) {
+                d.exposureMode = .locked
+            } else if !hold {
                 if v.manual && d.isExposureModeSupported(.custom) {
-                    let t = max(
-                        f.minExposureDuration,
-                        min(f.maxExposureDuration, CMTime(seconds: v.time, preferredTimescale: 1_000_000_000))
-                    )
-                    d.setExposureModeCustom(duration: t, iso: max(f.minISO, min(f.maxISO, Float(v.iso))))
-                } else if d.isExposureModeSupported(.continuousAutoExposure)
-                    && (point != nil || current.manual || current.locked)
-                {
+                    if !current.manual || v.iso != current.iso || v.time != current.time {
+                        let t = max(f.minExposureDuration,min(f.maxExposureDuration,CMTime(seconds:v.time,preferredTimescale:1_000_000_000)))
+                        d.setExposureModeCustom(duration:t,iso:max(f.minISO,min(f.maxISO,Float(v.iso))))
+                    }
+                } else if d.isExposureModeSupported(.continuousAutoExposure) && ((point != nil && !focusOnly) || current.manual || held) {
                     d.exposureMode = .continuousAutoExposure
                 }
             }
@@ -154,7 +176,7 @@ extension Camera {
                 d.setExposureTargetBias(
                     max(d.minExposureTargetBias, min(d.maxExposureTargetBias, Float(v.bias))))
             }
-            if v.balanced && d.isLockingWhiteBalanceWithCustomDeviceGainsSupported {
+            if v.balanced && d.isLockingWhiteBalanceWithCustomDeviceGainsSupported && (!current.balanced || v.kelvin != current.kelvin || v.tint != current.tint) {
                 let g = d.deviceWhiteBalanceGains(
                     for: .init(temperature: Float(v.kelvin), tint: Float(v.tint)))
                 func clamp(_ n: Float) -> Float { max(1, min(d.maxWhiteBalanceGain, n)) }
@@ -162,7 +184,7 @@ extension Camera {
                     with: .init(
                         redGain: clamp(g.redGain), greenGain: clamp(g.greenGain), blueGain: clamp(g.blueGain))
                 )
-            } else if current.balanced && d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+            } else if !v.balanced && current.balanced && d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
                 d.whiteBalanceMode = .continuousAutoWhiteBalance
             }
             current = v
@@ -176,7 +198,7 @@ struct ProPanel: View {
         let v = studio.controls
         ScrollView {
             VStack(spacing: 10) {
-                Text(studio.meter).monospacedDigit()
+                Text([studio.readings.iso,studio.readings.shutter,studio.readings.bias].joined(separator:"   ")).monospacedDigit()
                 HStack {
                     Canvas { context, size in
                         let bins = studio.bins
@@ -195,11 +217,11 @@ struct ProPanel: View {
                         Toggle("Peaking", isOn: $studio.peaking)
                     }
                 }
-                if l.lock && !v.manual && !v.manualFocus {
+                if l.lock && !v.manual && !v.manualFocus && !v.holdExposure {
                     Toggle("AE / AF lock", isOn: $studio.controls.locked)
                 }
                 if !v.locked {
-                    if let iso = l.iso, let time = l.time {
+                    if let iso = l.iso, let time = l.time, !v.holdExposure {
                         Toggle("Manual exposure", isOn: $studio.controls.manual)
                         if v.manual {
                             dial("ISO", $studio.controls.iso, iso)
@@ -210,7 +232,7 @@ struct ProPanel: View {
                                 display: String(format: "%.5f", v.time))
                         }
                     }
-                    if let bias = l.bias, !v.manual { dial("EV", $studio.controls.bias, bias) }
+                    if let bias = l.bias, !v.manual, !v.holdExposure { dial("EV", $studio.controls.bias, bias) }
                     if l.manualFocus {
                         Toggle("Manual focus", isOn: $studio.controls.manualFocus)
                         if v.manualFocus { dial("Focus", $studio.controls.focus, 0...1) }

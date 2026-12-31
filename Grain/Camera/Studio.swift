@@ -40,7 +40,15 @@ import UIKit
     }
     var limits = Limits()
     var lens = ""
-    var meter = ""
+    var readings = Readings()
+    var histogram = false { didSet { refresh() } }
+    func switchLens(_ id:String) {
+        guard !busy, lens != id else { return }
+        camera.queue.async { [camera] in camera.change(id) }
+    }
+    func focus(_ point:CGPoint, focusOnly:Bool = false) {
+        camera.queue.async { [camera,controls] in camera.apply(controls,point:point,focusOnly:focusOnly) }
+    }
     var controls = Controls() {
         didSet { camera.queue.async { [camera, controls] in camera.apply(controls) } }
     }
@@ -61,7 +69,7 @@ import UIKit
     var zebra = false { didSet { refresh() } }
     func refresh() {
         camera.renderer.update(
-            recipe, owner: self, diagnostics: panel == .exposure, zebra: zebra, peaking: peaking)
+            recipe, owner: self, diagnostics: histogram || panel == .exposure, zebra: zebra, peaking: peaking)
     }
     var error: String?
     var busy = false
