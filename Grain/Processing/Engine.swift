@@ -1,10 +1,11 @@
+import CoreImage
 import Foundation
 import Metal
-import CoreImage
 
 enum Parameter: String, CaseIterable, Codable {
     case lut
-    case exposure, contrast, saturation, temperature, tint, highlights, shadows, black, white, gamma, red, green, blue, hue, grain, vignette, fade, sharpness, bloom, rolloff
+    case exposure, contrast, saturation, temperature, tint, highlights, shadows, black, white, gamma, red,
+        green, blue, hue, grain, vignette, fade, sharpness, bloom, rolloff
     case redGain, greenGain, blueGain, redGreen, redBlue, greenRed, greenBlue, blueRed, blueGreen
     case master, shadowX, shadowY, midX, midY, highX, highY
     case redH, redS, redL, yellowH, yellowS, yellowL, greenH, greenS, greenL
@@ -12,7 +13,7 @@ enum Parameter: String, CaseIterable, Codable {
     var range: ClosedRange<Double> {
         switch self {
         case .exposure: -3...3
-        case .lut,.grain,.vignette,.fade,.sharpness,.bloom,.rolloff: 0...1
+        case .lut, .grain, .vignette, .fade, .sharpness, .bloom, .rolloff: 0...1
         default: -1...1
         }
     }
@@ -21,7 +22,7 @@ struct FilterProfile: Codable, Identifiable, Hashable {
     var id: String
     var family: String
     var name: String
-    var values: [String:Double]
+    var values: [String: Double]
     var intensity: Double?
     var cube: FilmCube?
     subscript(_ key: Parameter) -> Double {
@@ -40,76 +41,106 @@ struct ColourGradeConfiguration: Codable, Hashable {
     var portrait = false
     func bounds(_ size: CGSize) -> CGRect {
         let ratio = aspect == 0 ? size.width / size.height : aspect
-        let width = min(size.width,size.height * ratio) / crop
+        let width = min(size.width, size.height * ratio) / crop
         let height = width / ratio
-        return CGRect(x: (size.width-width)/2, y: (size.height-height)/2, width: width, height: height)
+        return CGRect(
+            x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height)
     }
 }
 enum Engine {
     static let space = CGColorSpace(name: CGColorSpace.sRGB)!
     static let device = MTLCreateSystemDefaultDevice()
     static let context: CIContext = {
-        let options: [CIContextOption:Any] = [.cacheIntermediates:false,.workingColorSpace:space,.outputColorSpace:space]
-        if let device { return CIContext(mtlDevice:device,options:options) }
-        return CIContext(options:options)
+        let options: [CIContextOption: Any] = [
+            .cacheIntermediates: false, .workingColorSpace: space, .outputColorSpace: space,
+        ]
+        if let device { return CIContext(mtlDevice: device, options: options) }
+        return CIContext(options: options)
     }()
     static let kernel = load("grade")
     static let guides = load("guides")
     private static func load(_ function: String) -> CIColorKernel? {
-        guard let url = Bundle.main.url(forResource:"default",withExtension:"metallib"),
-              let data = try? Data(contentsOf:url) else { return nil }
-        return try? CIColorKernel(functionName:function,fromMetalLibraryData:data)
+        guard let url = Bundle.main.url(forResource: "default", withExtension: "metallib"),
+            let data = try? Data(contentsOf: url)
+        else { return nil }
+        return try? CIColorKernel(functionName: function, fromMetalLibraryData: data)
     }
 
     /// Uniform layout matches Grade.metal. The same arguments drive live and still rendering.
     static func uniforms(_ p: FilterProfile) -> [CIVector] {
-        func vector(_ x:Double,_ y:Double,_ z:Double,_ w:Double = 0) -> CIVector {
-            CIVector(x:x,y:y,z:z,w:w)
+        func vector(_ x: Double, _ y: Double, _ z: Double, _ w: Double = 0) -> CIVector {
+            CIVector(x: x, y: y, z: z, w: w)
         }
         return [
-            vector(1+p[.redGain],p[.redGreen],p[.redBlue]),
-            vector(p[.greenRed],1+p[.greenGain],p[.greenBlue]),
-            vector(p[.blueRed],p[.blueGreen],1+p[.blueGain]),
-            vector(p[.exposure],p[.contrast],p[.saturation],p[.gamma]),
-            vector(p[.temperature]*0.64,p[.tint]*0.42,p[.hue]*0.1,p[.rolloff]),
-            vector(p[.shadows],p[.highlights],p[.black]*0.12+p[.fade]*0.15,1+p[.white]*0.15-p[.fade]*0.07),
-            vector(p[.red],p[.green],p[.blue],p[.master]),
-            vector(p[.shadowX],p[.shadowY],p[.midX],p[.midY]),
-            vector(p[.highX],p[.highY],0),
-            vector(p[.redH],p[.redS],p[.redL]),
-            vector(p[.yellowH],p[.yellowS],p[.yellowL]),
-            vector(p[.greenH],p[.greenS],p[.greenL]),
-            vector(p[.cyanH],p[.cyanS],p[.cyanL]),
-            vector(p[.blueH],p[.blueS],p[.blueL]),
-            vector(p[.magentaH],p[.magentaS],p[.magentaL])
+            vector(1 + p[.redGain], p[.redGreen], p[.redBlue]),
+            vector(p[.greenRed], 1 + p[.greenGain], p[.greenBlue]),
+            vector(p[.blueRed], p[.blueGreen], 1 + p[.blueGain]),
+            vector(p[.exposure], p[.contrast], p[.saturation], p[.gamma]),
+            vector(p[.temperature] * 0.64, p[.tint] * 0.42, p[.hue] * 0.1, p[.rolloff]),
+            vector(
+                p[.shadows], p[.highlights], p[.black] * 0.12 + p[.fade] * 0.15,
+                1 + p[.white] * 0.15 - p[.fade] * 0.07),
+            vector(p[.red], p[.green], p[.blue], p[.master]),
+            vector(p[.shadowX], p[.shadowY], p[.midX], p[.midY]),
+            vector(p[.highX], p[.highY], 0),
+            vector(p[.redH], p[.redS], p[.redL]),
+            vector(p[.yellowH], p[.yellowS], p[.yellowL]),
+            vector(p[.greenH], p[.greenS], p[.greenL]),
+            vector(p[.cyanH], p[.cyanS], p[.cyanL]),
+            vector(p[.blueH], p[.blueS], p[.blueL]),
+            vector(p[.magentaH], p[.magentaS], p[.magentaL]),
         ]
     }
-    static func render(_ source: CIImage, _ recipe: ColourGradeConfiguration, parameters: [CIVector]? = nil) -> CIImage? {
-        var image = source.oriented([.up,.right,.down,.left][recipe.turns%4])
-        let rect = recipe.bounds(image.extent.size).offsetBy(dx:image.extent.minX,dy:image.extent.minY)
+    static func render(_ source: CIImage, _ recipe: ColourGradeConfiguration, parameters: [CIVector]? = nil)
+        -> CIImage?
+    {
+        var image = source.oriented([.up, .right, .down, .left][recipe.turns % 4])
+        let rect = recipe.bounds(image.extent.size).offsetBy(dx: image.extent.minX, dy: image.extent.minY)
         image = image.cropped(to: rect)
-        if recipe.night { image = image.applyingFilter("CINoiseReduction", parameters:["inputNoiseLevel":0.04]) }
+        if recipe.night {
+            image = image.applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": 0.04])
+        }
         if recipe.mono { image = image.applyingFilter("CIPhotoEffectMono") }
         let a = recipe.strength
         guard a > 0 else { return image }
         let p = recipe.profile
-        let scale = max(rect.width,rect.height)/1600
-        let input = p.cube?.apply(to:image,strength:p[.lut]) ?? image
+        let scale = max(rect.width, rect.height) / 1600
+        let input = p.cube?.apply(to: image, strength: p[.lut]) ?? image
         var arguments: [Any] = [input]
-        arguments.append(contentsOf:parameters ?? uniforms(p))
-        guard var out = kernel?.apply(extent:image.extent,arguments:arguments) else {
+        arguments.append(contentsOf: parameters ?? uniforms(p))
+        guard var out = kernel?.apply(extent: image.extent, arguments: arguments) else {
             return nil
         }
-        if p[.sharpness] > 0 { out = out.applyingFilter("CISharpenLuminance", parameters:["inputSharpness":p[.sharpness],"inputRadius":max(0.5,scale)]) }
-        if p[.bloom] > 0 { out = out.clampedToExtent().applyingFilter("CIBloom", parameters:["inputRadius":scale*12,"inputIntensity":p[.bloom]]).cropped(to:rect) }
-        if p[.vignette] > 0 { out = out.applyingFilter("CIVignette", parameters:["inputIntensity":p[.vignette]*2,"inputRadius":1.2]) }
-        if p[.grain] > 0, let noise = CIFilter(name:"CIRandomGenerator")?.outputImage {
-            let k = p[.grain]*0.17
-            let vector = CIVector(x:k,y:0,z:0,w:0)
-            let grain = noise.transformed(by:.init(scaleX:scale,y:scale)).cropped(to:rect).applyingFilter("CIColorMatrix",parameters:["inputRVector":vector,"inputGVector":vector,"inputBVector":vector,"inputBiasVector":CIVector(x:-k/2,y:-k/2,z:-k/2,w:0)])
-            out = grain.applyingFilter("CIAdditionCompositing", parameters:[kCIInputBackgroundImageKey:out])
+        if p[.sharpness] > 0 {
+            out = out.applyingFilter(
+                "CISharpenLuminance",
+                parameters: ["inputSharpness": p[.sharpness], "inputRadius": max(0.5, scale)])
         }
-        if a < 1 { out = image.applyingFilter("CIDissolveTransition", parameters:["inputTargetImage":out,"inputTime":a]) }
-        return out.cropped(to:rect)
+        if p[.bloom] > 0 {
+            out = out.clampedToExtent().applyingFilter(
+                "CIBloom", parameters: ["inputRadius": scale * 12, "inputIntensity": p[.bloom]]
+            ).cropped(to: rect)
+        }
+        if p[.vignette] > 0 {
+            out = out.applyingFilter(
+                "CIVignette", parameters: ["inputIntensity": p[.vignette] * 2, "inputRadius": 1.2])
+        }
+        if p[.grain] > 0, let noise = CIFilter(name: "CIRandomGenerator")?.outputImage {
+            let k = p[.grain] * 0.17
+            let vector = CIVector(x: k, y: 0, z: 0, w: 0)
+            let grain = noise.transformed(by: .init(scaleX: scale, y: scale)).cropped(to: rect)
+                .applyingFilter(
+                    "CIColorMatrix",
+                    parameters: [
+                        "inputRVector": vector, "inputGVector": vector, "inputBVector": vector,
+                        "inputBiasVector": CIVector(x: -k / 2, y: -k / 2, z: -k / 2, w: 0),
+                    ])
+            out = grain.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: out])
+        }
+        if a < 1 {
+            out = image.applyingFilter(
+                "CIDissolveTransition", parameters: ["inputTargetImage": out, "inputTime": a])
+        }
+        return out.cropped(to: rect)
     }
 }

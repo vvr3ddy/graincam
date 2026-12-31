@@ -14,11 +14,13 @@ import Foundation
     private let defaults: UserDefaults
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        state = defaults.data(forKey: "profiles.v1").flatMap { try? JSONDecoder().decode(State.self, from: $0) } ?? State()
+        state =
+            defaults.data(forKey: "profiles.v1").flatMap { try? JSONDecoder().decode(State.self, from: $0) }
+            ?? State()
     }
     var all: [FilterProfile] { FilterProfile.builtins + state.custom }
     var groups: [String] {
-        FilterProfile.builtins.map(\.family).reduce(into: ["Favourites","Recent","Custom"]) {
+        FilterProfile.builtins.map(\.family).reduce(into: ["Favourites", "Recent", "Custom"]) {
             if !$0.contains($1) { $0.append($1) }
         }
     }
@@ -31,8 +33,11 @@ import Foundation
     }
     func favourite(_ profile: FilterProfile) -> Bool { state.favourites.contains(profile.id) }
     func star(_ profile: FilterProfile) {
-        if favourite(profile) { state.favourites.remove(profile.id) }
-        else { state.favourites.insert(profile.id) }
+        if favourite(profile) {
+            state.favourites.remove(profile.id)
+        } else {
+            state.favourites.insert(profile.id)
+        }
     }
     func select(_ profile: FilterProfile) {
         state.recent = [profile.id] + state.recent.filter { $0 != profile.id }.prefix(11)

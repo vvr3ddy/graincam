@@ -1,6 +1,6 @@
 @preconcurrency import AVFoundation
-import UIKit
 import CoreImage
+import UIKit
 
 // Session, output delegates and device mutations are confined to queue.
 final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate {
@@ -15,11 +15,13 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
     private var meterTimer: DispatchSourceTimer?
     private func monitor() {
         guard meterTimer == nil else { return }
-        let timer = DispatchSource.makeTimerSource(queue:queue)
-        timer.schedule(deadline:.now(),repeating:.milliseconds(250))
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(250))
         timer.setEventHandler { [weak self] in
             guard let self, let device = self.device else { return }
-            let value = String(format:"ISO %.0f    1/%.0f s    %+.1f EV",device.iso,1/device.exposureDuration.seconds,device.exposureTargetOffset)
+            let value = String(
+                format: "ISO %.0f    1/%.0f s    %+.1f EV", device.iso, 1 / device.exposureDuration.seconds,
+                device.exposureTargetOffset)
             let flash = device.isFlashAvailable && self.photo.supportedFlashModes.contains(.on)
             Task { @MainActor [weak owner = self.owner] in
                 owner?.meter = value
@@ -34,22 +36,33 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
     override init() {
         super.init()
         let center = NotificationCenter.default
-        for event in [AVCaptureSession.interruptionEndedNotification, AVCaptureSession.runtimeErrorNotification, AVCaptureSession.wasInterruptedNotification] {
+        for event in [
+            AVCaptureSession.interruptionEndedNotification, AVCaptureSession.runtimeErrorNotification,
+            AVCaptureSession.wasInterruptedNotification,
+        ] {
             center.addObserver(self, selector: #selector(changed(_:)), name: event, object: session)
         }
-        center.addObserver(self, selector: #selector(pressure), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+        center.addObserver(
+            self, selector: #selector(pressure), name: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil)
     }
     @objc func pressure() { Engine.context.clearCaches() }
     @objc func changed(_ note: Notification) {
         let interrupted = note.name == AVCaptureSession.wasInterruptedNotification
         queue.async { [self] in
             guard wanted else { return }
-            if interrupted { fail("Camera interrupted. Waiting for access.") }
-            else if !session.isRunning { start() }
+            if interrupted {
+                fail("Camera interrupted. Waiting for access.")
+            } else if !session.isRunning {
+                start()
+            }
         }
     }
     func fail(_ text: String) {
-        Task { @MainActor [weak owner] in owner?.error = text; owner?.busy = false }
+        Task { @MainActor [weak owner] in
+            owner?.error = text
+            owner?.busy = false
+        }
     }
     func stop() {
         wanted = false
@@ -58,7 +71,9 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
         session.stopRunning()
     }
     func start() {
-        guard Engine.kernel != nil, Engine.device != nil else { return fail("Metal colour processing unavailable.") }
+        guard Engine.kernel != nil, Engine.device != nil else {
+            return fail("Metal colour processing unavailable.")
+        }
         wanted = true
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .notDetermined:
@@ -73,9 +88,12 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
             session.beginConfiguration()
             session.sessionPreset = .photo
             defer { session.commitConfiguration() }
-            let preferred = UserDefaults.standard.string(forKey:"preferredLens")
-            guard let d = Self.lenses().first(where: { $0.uniqueID == preferred }) ?? AVCaptureDevice.default(for: .video),
-                  let input = try? AVCaptureDeviceInput(device: d), session.canAddInput(input) else {
+            let preferred = UserDefaults.standard.string(forKey: "preferredLens")
+            guard
+                let d = Self.lenses().first(where: { $0.uniqueID == preferred })
+                    ?? AVCaptureDevice.default(for: .video),
+                let input = try? AVCaptureDeviceInput(device: d), session.canAddInput(input)
+            else {
                 return fail("No camera available. Connect a physical iPhone.")
             }
             session.addInput(input)
@@ -95,12 +113,15 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
             configureOutput()
         }
         if !session.isRunning { session.startRunning() }
+        guard session.isRunning else { return fail("Camera failed to start. Reopen the finder to retry.") }
         if initialMode { configure() }
         monitor()
     }
     func orient() {
         for output in [video as AVCaptureOutput, photo] {
-            if let c = output.connection(with: .video), c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
+            if let c = output.connection(with: .video), c.isVideoRotationAngleSupported(90) {
+                c.videoRotationAngle = 90
+            }
         }
     }
     var pending: CaptureRequest?

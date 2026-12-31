@@ -20,37 +20,48 @@ struct Preferences: View {
         NavigationStack {
             Form {
                 Section("On launch") {
-                    Picker("Profile",selection:$profile) {
+                    Picker("Profile", selection: $profile) {
                         ForEach(studio.profiles.all) { p in Text(p.family + " · " + p.name).tag(p.id) }
                     }
-                    dial("Intensity",$strength,0...1).font(.caption)
-                    Picker("Aspect",selection:$aspect) {
-                        ForEach([0.0,1,1.5,16.0/9],id:\.self) { value in Text(aspectName(value)).tag(value) }
+                    dial("Intensity", $strength, 0...1).font(.caption)
+                    Picker("Aspect", selection: $aspect) {
+                        ForEach([0.0, 1, 1.5, 16.0 / 9], id: \.self) { value in
+                            Text(aspectName(value)).tag(value)
+                        }
                     }
-                    Picker("Mode",selection:$mode) {
-                        ForEach(studio.modes,id:\.self) { value in Text(value.rawValue).tag(value.rawValue) }
+                    Picker("Mode", selection: $mode) {
+                        ForEach(studio.modes, id: \.self) { value in Text(value.rawValue).tag(value.rawValue)
+                        }
                     }
-                    Picker("Lens",selection:$lens) {
+                    Picker("Lens", selection: $lens) {
                         Text("System default").tag("")
-                        ForEach(studio.limits.lenses.keys.sorted(),id:\.self) { id in Text(studio.limits.lenses[id] ?? id).tag(id) }
+                        ForEach(studio.limits.lenses.keys.sorted(), id: \.self) { id in
+                            Text(studio.limits.lenses[id] ?? id).tag(id)
+                        }
                     }
                 }
                 Section("Camera") {
-                    if studio.limits.heif { Toggle("HEIF original",isOn:$heif) }
-                    Toggle("Thirds grid",isOn:$grid)
-                    Toggle("Horizon",isOn:$level)
-                    Toggle("Haptics",isOn:$haptics)
-                    if studio.limits.sound { Toggle("Silent shutter",isOn:$silent) }
-                    Toggle("Geotag photos",isOn:$geotag)
+                    if studio.limits.heif { Toggle("HEIF original", isOn: $heif) }
+                    Toggle("Thirds grid", isOn: $grid)
+                    Toggle("Horizon", isOn: $level)
+                    Toggle("Haptics", isOn: $haptics)
+                    if studio.limits.sound { Toggle("Silent shutter", isOn: $silent) }
+                    Toggle("Geotag photos", isOn: $geotag)
                 }
                 Section {
-                    Toggle("Save original",isOn:$original)
-                    Toggle("Save graded JPEG",isOn:$processed)
-                } header: { Text("Automatic copies to Apple Photos") } footer: {
-                    Text("Grain always keeps the original and edit in its local Roll. DNG files can be exported separately. Shared images include location when geotagged.")
+                    Toggle("Save original", isOn: $original)
+                    Toggle("Save graded JPEG", isOn: $processed)
+                } header: {
+                    Text("Automatic copies to Apple Photos")
+                } footer: {
+                    Text(
+                        "Grain always keeps the original and edit in its local Roll. DNG files can be exported separately. Shared images include location when geotagged."
+                    )
                 }
                 Section("About the looks") {
-                    Text("Independent creative interpretations. Camera and film names describe inspiration. Grain is unaffiliated with those manufacturers.")
+                    Text(
+                        "Independent creative interpretations. Camera and film names describe inspiration. Grain is unaffiliated with those manufacturers."
+                    )
                 }
             }.navigationTitle("Settings").toolbar { Button("Done") { dismiss() } }
         }

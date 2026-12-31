@@ -1,27 +1,29 @@
 @preconcurrency import AVFoundation
-import UIKit
 import CoreImage
+import UIKit
 
 @MainActor @Observable final class Studio {
     let profiles = ProfileStore()
     var delay = 0
     var countdown = 0
     var burstRemaining = 0
-    private var timer: Task<Void,Never>?
+    private var timer: Task<Void, Never>?
     init() {
         let defaults = UserDefaults.standard
-        defaults.register(defaults:["strength":1.0,"haptics":true])
-        recipe.profile = profiles.all.first { $0.id == defaults.string(forKey:"defaultProfile") } ?? FilterProfile.builtins[0]
-        recipe.strength = defaults.double(forKey:"strength")
-        recipe.aspect = defaults.double(forKey:"aspect")
+        defaults.register(defaults: ["strength": 1.0, "haptics": true])
+        recipe.profile =
+            profiles.all.first { $0.id == defaults.string(forKey: "defaultProfile") }
+            ?? FilterProfile.builtins[0]
+        recipe.strength = defaults.double(forKey: "strength")
+        recipe.aspect = defaults.double(forKey: "aspect")
     }
     func trigger() {
         guard ready && !busy && countdown == 0 else { return }
         burstRemaining = delay < 0 ? 2 : 0
-        countdown = max(delay,0)
+        countdown = max(delay, 0)
         timer = Task {
             while countdown > 0 {
-                try? await Task.sleep(for:.seconds(1))
+                try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }
                 countdown -= 1
             }
@@ -29,7 +31,7 @@ import CoreImage
         }
     }
     #if DEBUG
-    var checkSample = [UInt8]()
+        var checkSample = [UInt8]()
     #endif
     var sample: CGImage?
     let camera = Camera()
@@ -42,6 +44,7 @@ import CoreImage
     var controls = Controls() {
         didSet { camera.queue.async { [camera, controls] in camera.apply(controls) } }
     }
+    var active = false
     var ready = false
     var nativeAspect = 0.75
     var browsing = false { didSet { refresh() } }
@@ -50,7 +53,8 @@ import CoreImage
     var peaking = false { didSet { refresh() } }
     var zebra = false { didSet { refresh() } }
     func refresh() {
-        camera.renderer.update(recipe,owner:self,thumbnails:browsing,diagnostics:pro,zebra:zebra,peaking:peaking)
+        camera.renderer.update(
+            recipe, owner: self, thumbnails: browsing, diagnostics: pro, zebra: zebra, peaking: peaking)
     }
     var error: String?
     var busy = false
@@ -61,19 +65,22 @@ import CoreImage
     func load() async {
         do {
             shots = try await PhotoLibrary.shared.list()
-            for shot in shots where !FileManager.default.fileExists(atPath:shot.developed.path) {
+            for shot in shots where !FileManager.default.fileExists(atPath: shot.developed.path) {
                 try await PhotoLibrary.shared.develop(shot)
             }
         } catch { self.error = error.localizedDescription }
     }
     func receive(_ request: CaptureRequest) async {
         #if DEBUG
-        if CameraCheck.enabled {
-            await CameraCheck.compare(request,preview:checkSample)
-            exit(0)
-        }
+            if CameraCheck.enabled {
+                await CameraCheck.compare(request, preview: checkSample)
+                exit(0)
+            }
         #endif
-        guard let data = request.original else { busy = false; return }
+        guard let data = request.original else {
+            busy = false
+            return
+        }
         defer {
             busy = false
             if burstRemaining > 0 && ready && error == nil {
@@ -82,25 +89,35 @@ import CoreImage
             }
         }
         do {
-            let shot = try await PhotoLibrary.shared.capture(data, recipe:request.recipe, raw:request.negative,latitude:request.location?.latitude,longitude:request.location?.longitude)
+            let shot = try await PhotoLibrary.shared.capture(
+                data, recipe: request.recipe, raw: request.negative, latitude: request.location?.latitude,
+                longitude: request.location?.longitude)
             try await PhotoLibrary.shared.develop(shot)
-            shots.insert(shot,at:0)
-            if request.mode == .raw && request.negative == nil { error = "Original saved, but the camera did not deliver a DNG." }
+            shots.insert(shot, at: 0)
+            if request.mode == .raw && request.negative == nil {
+                error = "Original saved, but the camera did not deliver a DNG."
+            }
             let defaults = UserDefaults.standard
             var copies = [URL]()
-            if defaults.bool(forKey:"original") { copies.append(shot.original) }
-            if defaults.bool(forKey:"processed") { copies.append(shot.developed) }
+            if defaults.bool(forKey: "original") { copies.append(shot.original) }
+            if defaults.bool(forKey: "processed") { copies.append(shot.developed) }
             if !copies.isEmpty { try await PhotoLibrary.shared.export(copies) }
         } catch { self.error = error.localizedDescription }
     }
     func activate(_ active: Bool) {
-        geotags.enable(active && UserDefaults.standard.bool(forKey:"geotag"))
+        self.active = active
+        geotags.enable(active && UserDefaults.standard.bool(forKey: "geotag"))
         refresh()
         camera.queue.async { [camera] in
             camera.owner = self
             if active { camera.start() } else { camera.stop() }
         }
-        if !active { ready = false; timer?.cancel(); countdown = 0; burstRemaining = 0 }
+        if !active {
+            ready = false
+            timer?.cancel()
+            countdown = 0
+            burstRemaining = 0
+        }
     }
     let geotags = Geotags()
     var modes: [Mode] {
@@ -111,15 +128,18 @@ import CoreImage
             recipe.mono = mode == .monochrome
             recipe.night = mode == .night
             recipe.portrait = mode == .portrait
-            recipe.aspect = mode == .square ? 1 : mode == .landscape ? 1.5 : UserDefaults.standard.double(forKey:"aspect")
+            recipe.aspect =
+                mode == .square
+                ? 1 : mode == .landscape ? 1.5 : UserDefaults.standard.double(forKey: "aspect")
         }
     }
     func shoot() {
-        guard !busy, ready else { return }
-        if UserDefaults.standard.bool(forKey:"haptics") { UIImpactFeedbackGenerator(style:.medium).impactOccurred() }
+        guard active, !busy, ready else { return }
+        if UserDefaults.standard.bool(forKey: "haptics") {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        }
         busy = true
-        let request = CaptureRequest(recipe:recipe,mode:mode,location:geotags.coordinate)
+        let request = CaptureRequest(recipe: recipe, mode: mode, location: geotags.coordinate)
         camera.queue.async { [camera] in camera.capture(request) }
     }
 }
-

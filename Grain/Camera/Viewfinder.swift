@@ -1,28 +1,31 @@
-import SwiftUI
-import MetalKit
 @preconcurrency import AVFoundation
+import MetalKit
+import SwiftUI
 
 /// UIKit owns geometry. AVFoundation delivers frames on the render queue.
 /// The drawable pool is bounded so delayed GPU work drops frames instead of accumulating latency.
 struct Viewfinder: UIViewRepresentable {
     let renderer: LiveRenderer
     func makeUIView(context: Context) -> MTKView {
-        let view = MTKView(frame:.zero,device:Engine.device)
+        let view = MTKView(frame: .zero, device: Engine.device)
         view.isPaused = true
         view.enableSetNeedsDisplay = false
         view.framebufferOnly = false
         view.autoResizeDrawable = true
         view.colorPixelFormat = .bgra8Unorm
-        if let layer = view.layer as? CAMetalLayer { layer.colorspace = Engine.space; renderer.attach(layer) }
+        if let layer = view.layer as? CAMetalLayer {
+            layer.colorspace = Engine.space
+            renderer.attach(layer)
+        }
         return view
     }
-    func updateUIView(_ view: MTKView,context:Context) {}
+    func updateUIView(_ view: MTKView, context: Context) {}
 }
 
 final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
-    let queue = DispatchQueue(label:"grain.frames",qos:.userInteractive)
+    let queue = DispatchQueue(label: "grain.frames", qos: .userInteractive)
     private let commands = Engine.device?.makeCommandQueue()
-    private let slots = DispatchSemaphore(value:2)
+    private let slots = DispatchSemaphore(value: 2)
     private weak var layer: CAMetalLayer?
     private weak var owner: Studio?
     private var recipe: ColourGradeConfiguration?
@@ -33,16 +36,19 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private var diagnostics = false
     private var zebra = false
     private var peaking = false
-    private var pixels = [UInt8](repeating:0,count:64*48*4)
+    private var pixels = [UInt8](repeating: 0, count: 64 * 48 * 4)
 
     /// Sample a small graded image at thumbnail cadence. No full frame readback.
-    private func histogram(_ image:CIImage) -> [Int] {
-        let normalized = image.transformed(by:.init(translationX:-image.extent.minX,y:-image.extent.minY))
-        let scaled = normalized.transformed(by:.init(scaleX:64/image.extent.width,y:48/image.extent.height))
-        Engine.context.render(scaled,toBitmap:&pixels,rowBytes:256,bounds:CGRect(x:0,y:0,width:64,height:48),format:.RGBA8,colorSpace:Engine.space)
-        var bins = [Int](repeating:0,count:64)
-        for i in stride(from:0,to:pixels.count,by:4) {
-            let luminance = Int(pixels[i])*54 + Int(pixels[i+1])*183 + Int(pixels[i+2])*19
+    private func histogram(_ image: CIImage) -> [Int] {
+        let normalized = image.transformed(by: .init(translationX: -image.extent.minX, y: -image.extent.minY))
+        let scaled = normalized.transformed(
+            by: .init(scaleX: 64 / image.extent.width, y: 48 / image.extent.height))
+        Engine.context.render(
+            scaled, toBitmap: &pixels, rowBytes: 256, bounds: CGRect(x: 0, y: 0, width: 64, height: 48),
+            format: .RGBA8, colorSpace: Engine.space)
+        var bins = [Int](repeating: 0, count: 64)
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            let luminance = Int(pixels[i]) * 54 + Int(pixels[i + 1]) * 183 + Int(pixels[i + 2]) * 19
             bins[luminance >> 10] += 1
         }
         return bins
@@ -51,7 +57,10 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         nonisolated(unsafe) let drawableLayer = layer
         queue.async { self.layer = drawableLayer }
     }
-    func update(_ recipe: ColourGradeConfiguration, owner:Studio, thumbnails:Bool, diagnostics:Bool, zebra:Bool, peaking:Bool) {
+    func update(
+        _ recipe: ColourGradeConfiguration, owner: Studio, thumbnails: Bool, diagnostics: Bool, zebra: Bool,
+        peaking: Bool
+    ) {
         queue.async { [self] in
             self.owner = owner
             self.thumbnails = thumbnails
@@ -62,19 +71,23 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             self.recipe = recipe
         }
     }
-    func captureOutput(_ output:AVCaptureOutput,didOutput sampleBuffer:CMSampleBuffer,from connection:AVCaptureConnection) {
+    func captureOutput(
+        _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
+        from connection: AVCaptureConnection
+    ) {
         guard let recipe, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer),
-              let layer, slots.wait(timeout:.now()) == .success else { return }
+            let layer, slots.wait(timeout: .now()) == .success
+        else { return }
         guard let command = commands?.makeCommandBuffer(), let drawable = layer.nextDrawable() else {
             slots.signal()
             return
         }
-        let source = CIImage(cvPixelBuffer:buffer)
-        let target = CGSize(width:drawable.texture.width,height:drawable.texture.height)
+        let source = CIImage(cvPixelBuffer: buffer)
+        let target = CGSize(width: drawable.texture.width, height: drawable.texture.height)
         let bounds = recipe.bounds(source.extent.size)
-        let scale = min(target.width/bounds.width,target.height/bounds.height)
-        let resized = source.transformed(by:.init(scaleX:scale,y:scale))
-        guard let rendered = Engine.render(resized,recipe,parameters:parameters) else {
+        let scale = min(target.width / bounds.width, target.height / bounds.height)
+        let resized = source.transformed(by: .init(scaleX: scale, y: scale))
+        guard let rendered = Engine.render(resized, recipe, parameters: parameters) else {
             slots.signal()
             if !renderFailed {
                 renderFailed = true
@@ -88,34 +101,41 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         renderFailed = false
         var display = rendered
         if zebra || peaking {
-            let edges = peaking ? resized.applyingFilter("CIEdges",parameters:["inputIntensity":3]) : resized
-            let flags = CIVector(x:zebra ? 1:0,y:peaking ? 1:0)
-            display = Engine.guides?.apply(extent:rendered.extent,arguments:[rendered,edges,flags]) ?? rendered
+            let edges =
+                peaking ? resized.applyingFilter("CIEdges", parameters: ["inputIntensity": 3]) : resized
+            let flags = CIVector(x: zebra ? 1 : 0, y: peaking ? 1 : 0)
+            display =
+                Engine.guides?.apply(extent: rendered.extent, arguments: [rendered, edges, flags]) ?? rendered
         }
         #if DEBUG
-        if CameraCheck.enabled && tick == 60 {
-            let grid = CameraCheck.sample(rendered)
-            Task { @MainActor [weak owner] in
-                owner?.checkSample = grid
-                owner?.shoot()
+            if CameraCheck.enabled && tick == 60 {
+                let grid = CameraCheck.sample(rendered)
+                Task { @MainActor [weak owner] in
+                    owner?.checkSample = grid
+                    owner?.shoot()
+                }
             }
-        }
         #endif
-        let placed = display.transformed(by:.init(translationX:target.width/2-rendered.extent.midX,y:target.height/2-rendered.extent.midY))
-        let canvas = CGRect(origin:.zero,size:target)
-        let preview = placed.composited(over:CIImage(color:.black)).cropped(to:canvas)
-        Engine.context.render(preview,to:drawable.texture,commandBuffer:command,bounds:canvas,colorSpace:Engine.space)
+        let placed = display.transformed(
+            by: .init(
+                translationX: target.width / 2 - rendered.extent.midX,
+                y: target.height / 2 - rendered.extent.midY))
+        let canvas = CGRect(origin: .zero, size: target)
+        let preview = placed.composited(over: CIImage(color: .black)).cropped(to: canvas)
+        Engine.context.render(
+            preview, to: drawable.texture, commandBuffer: command, bounds: canvas, colorSpace: Engine.space)
         command.present(drawable)
         command.addCompletedHandler { [slots] _ in slots.signal() }
         command.commit()
         tick += 1
         if tick % 6 == 1 {
             let bins = diagnostics ? histogram(rendered) : []
-            let ratio = source.extent.width/source.extent.height
-            let factor = 200/source.extent.width
-            let small = source.transformed(by:.init(scaleX:factor,y:factor))
-            let sample = thumbnails ? Engine.context.createCGImage(small,from:small.extent) : nil
+            let ratio = source.extent.width / source.extent.height
+            let factor = 200 / source.extent.width
+            let small = source.transformed(by: .init(scaleX: factor, y: factor))
+            let sample = thumbnails ? Engine.context.createCGImage(small, from: small.extent) : nil
             Task { @MainActor [weak owner] in
+                guard owner?.active == true else { return }
                 if !bins.isEmpty { owner?.bins = bins }
                 owner?.nativeAspect = ratio
                 owner?.ready = true
