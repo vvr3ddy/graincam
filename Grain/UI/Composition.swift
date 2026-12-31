@@ -17,7 +17,7 @@ struct Composition: View {
             let width = min(size.width, size.height * ratio)
             let height = width / ratio
             ZStack {
-                Viewfinder(renderer: studio.camera.renderer)
+                Viewfinder(studio: studio)
                 ZStack {
                     if grid {
                         Path { path in
@@ -83,7 +83,7 @@ struct Composition: View {
                 motion.startDeviceMotionUpdates()
                 defer { motion.stopDeviceMotionUpdates() }
                 while !Task.isCancelled {
-                    if let gravity = motion.deviceMotion?.gravity { angle = atan2(gravity.x, -gravity.y) }
+                    if let gravity = motion.deviceMotion?.gravity { angle = atan2(gravity.y, gravity.x) }
                     try? await Task.sleep(for: .milliseconds(33))
                 }
             }

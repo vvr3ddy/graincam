@@ -1,13 +1,22 @@
 @preconcurrency import AVFoundation
+import AVKit
 import MetalKit
 import SwiftUI
 
 /// UIKit owns geometry. AVFoundation delivers frames on the render queue.
 /// The drawable pool is bounded so delayed GPU work drops frames instead of accumulating latency.
 struct Viewfinder: UIViewRepresentable {
-    let renderer: LiveRenderer
+    let studio: Studio
+    func makeCoordinator() -> AVCaptureEventInteraction {
+        // The primary action includes Volume Down. Only secondary releases take stills.
+        AVCaptureEventInteraction(primary: { _ in }, secondary: { [weak studio] event in
+            guard event.phase == .ended else { return }
+            Task { @MainActor in studio?.hardwareShutter() }
+        })
+    }
     func makeUIView(context: Context) -> MTKView {
         let view = MTKView(frame: .zero, device: Engine.device)
+        view.addInteraction(context.coordinator)
         view.isPaused = true
         view.enableSetNeedsDisplay = false
         view.framebufferOnly = false
@@ -15,11 +24,13 @@ struct Viewfinder: UIViewRepresentable {
         view.colorPixelFormat = .bgra8Unorm
         if let layer = view.layer as? CAMetalLayer {
             layer.colorspace = Engine.space
-            renderer.attach(layer)
+            studio.camera.renderer.attach(layer)
         }
         return view
     }
-    func updateUIView(_ view: MTKView, context: Context) {}
+    func updateUIView(_ view: MTKView, context: Context) {
+        context.coordinator.isEnabled = studio.active && studio.ready && studio.panel != .settings
+    }
 }
 
 final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {

@@ -29,7 +29,7 @@ struct Editor: View {
     }
     var body: some View {
         NavigationStack {
-            VStack {
+            HStack {
                 ZStack {
                     Color.black
                     if let image = comparing ? source : result {
@@ -38,6 +38,7 @@ struct Editor: View {
                         ProgressView()
                     }
                 }.task(id: draft) { await update() }
+                ScrollView {
                 HStack {
                     Button(comparing ? "After" : "Before") { comparing.toggle() }
                     Spacer()
@@ -59,6 +60,7 @@ struct Editor: View {
                     Binding(get: { draft.profile[parameter] }, set: { draft.profile[parameter] = $0 }),
                     parameter.range
                 ).padding(.horizontal)
+                }.frame(maxWidth:360)
             }.font(.caption).disabled(saving)
                 .navigationTitle("Develop").navigationBarTitleDisplayMode(.inline)
                 .toolbar {

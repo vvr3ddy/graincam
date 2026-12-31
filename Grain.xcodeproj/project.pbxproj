@@ -131,7 +131,7 @@
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save the copies you choose to Photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationLandscapeLeft;
 				PRODUCT_BUNDLE_IDENTIFIER = studio.grain.camera;
 				PRODUCT_NAME = Grain;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -148,7 +148,7 @@
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save the copies you choose to Photos.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationLandscapeLeft;
 				PRODUCT_BUNDLE_IDENTIFIER = studio.grain.camera;
 				PRODUCT_NAME = Grain;
 				TARGETED_DEVICE_FAMILY = 1;

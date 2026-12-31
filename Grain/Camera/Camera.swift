@@ -129,9 +129,16 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
         }
     }
     func orient() {
+        // UIInterfaceOrientation.landscapeLeft puts the volume keys on top.
+        // Front and rear sensor coordinates have opposite horizontal axes.
+        let angle: CGFloat = device?.position == .front ? 0 : 180
         for output in [video as AVCaptureOutput, photo] {
-            if let c = output.connection(with: .video), c.isVideoRotationAngleSupported(90) {
-                c.videoRotationAngle = 90
+            if let c = output.connection(with: .video), c.isVideoRotationAngleSupported(angle) {
+                c.videoRotationAngle = angle
+                if c.isVideoMirroringSupported {
+                    c.automaticallyAdjustsVideoMirroring = false
+                    c.isVideoMirrored = false
+                }
             }
         }
     }

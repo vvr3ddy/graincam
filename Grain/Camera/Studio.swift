@@ -46,7 +46,14 @@ import UIKit
     }
     var active = false
     var ready = false
-    var nativeAspect = 0.75
+    var nativeAspect = 4.0 / 3
+    private var lastPress = ContinuousClock.now - .seconds(1)
+    func hardwareShutter() {
+        guard active, ready, !busy, countdown == 0, panel != .settings,
+              lastPress.duration(to:.now) > .milliseconds(350) else { return }
+        lastPress = .now
+        trigger()
+    }
     var panel: FinderPanel? { didSet { refresh() } }
     func toggle(_ next: FinderPanel) { panel = panel == next ? nil : next }
     var bins = [Int]()
