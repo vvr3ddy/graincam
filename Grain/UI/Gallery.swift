@@ -70,66 +70,116 @@ struct Viewer: View {
     let shot: Shot
     @State private var editing = false
     @State private var zoom = 1.0
+    @State private var pinchBase: Double?
     @State private var original = false
     @State private var confirm = false
+    @State private var showDetails = false
+    // 0 = full preview, 1 = details open. Driven continuously by the swipe drag.
+    @State private var reveal = 0.0
     @State private var details = ""
     @State private var message: String?
     private var url: URL { original ? shot.original : shot.developed }
     var body: some View {
-        VStack(spacing: 12) {
-            PhotoImage(url: url, pixels: 2560).scaledToFit().scaleEffect(zoom)
+        ZStack(alignment: .bottom) {
+            PhotoImage(url: url, pixels: 2560).scaledToFit()
+                .scaleEffect(zoom * (1 - 0.28 * reveal)).offset(y: -20 * reveal)
                 .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
                 .onTapGesture(count: 2) { withAnimation { zoom = zoom == 1 ? 2 : 1 } }
-            Text(shot.date.formatted())
-            Text(details).monospacedDigit()
-            Text(shot.edit.strength, format: .percent).foregroundStyle(Color.signal)
-            Text("Captured · " + shot.capture.profile.family + " · " + shot.capture.profile.name)
-            if let lat = shot.latitude, let lon = shot.longitude {
-                Text(String(format: "%.5f, %.5f", lat, lon))
+                .simultaneousGesture(
+                    MagnifyGesture()
+                        .onChanged { value in
+                            if pinchBase == nil { pinchBase = zoom }
+                            zoom = min(
+                                4, max(1, (pinchBase ?? zoom) * Double(value.magnification)))
+                        }.onEnded { _ in pinchBase = nil }
+                )
+                .accessibilityAction(
+                    named: Text(showDetails ? "Hide photo information" : "Show photo information")
+                ) {
+                    withAnimation {
+                        showDetails.toggle()
+                        reveal = showDetails ? 1 : 0
+                    }
+                }
+            if reveal > 0 || showDetails {
+                VStack(spacing: 6) {
+                    Text(shot.date.formatted())
+                    Text(details).monospacedDigit()
+                    Text(shot.edit.strength, format: .percent).foregroundStyle(Color.signal)
+                    Text(
+                        "Captured · " + shot.capture.profile.family + " · " + shot.capture.profile.name)
+                    if let lat = shot.latitude, let lon = shot.longitude {
+                        Text(String(format: "%.5f, %.5f", lat, lon))
+                    }
+                    HStack {
+                        Icon("Favourite", shot.favourite ? "heart.fill" : "heart") {
+                            Task {
+                                do { studio.replace(try await PhotoLibrary.shared.favourite(shot)) } catch {
+                                    message = error.localizedDescription
+                                }
+                            }
+                        }
+                        Button(original ? "Show edit" : "Original") { original.toggle() }
+                        Spacer()
+                        ShareLink(item: url)
+                        Menu {
+                            Button("Save to Photos") { export(url) }
+                            if shot.raw {
+                                Button("Save DNG to Photos") { export(shot.negative) }
+                                ShareLink("Share DNG", item: shot.negative)
+                            }
+                        } label: {
+                            Image(systemName: "square.and.arrow.down").frame(width: 44, height: 44)
+                        }
+                        Icon("Delete", "trash") { confirm = true }
+                    }.padding(.horizontal)
+                }.padding(12).frame(maxWidth: .infinity)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                    .padding(8).offset(y: (1 - reveal) * 240).opacity(reveal)
             }
-            HStack {
-                Icon("Favourite", shot.favourite ? "heart.fill" : "heart") {
-                    Task {
-                        do { studio.replace(try await PhotoLibrary.shared.favourite(shot)) } catch {
-                            message = error.localizedDescription
+        }.font(.caption)
+            .navigationTitle(
+                showDetails
+                    ? (original ? "Original" : shot.edit.profile.family + " · " + shot.edit.profile.name)
+                    : ""
+            )
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if showDetails { Button("Edit") { editing = true } }
+                Button("Save") { export(url) }.accessibilityLabel("Save to Photos")
+            }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12)
+                    .onChanged { value in
+                        let base = showDetails ? 1.0 : 0.0
+                        reveal = min(1, max(0, base - Double(value.translation.height) / 180))
+                    }.onEnded { value in
+                        let base = showDetails ? 1.0 : 0.0
+                        let projected = base - Double(value.predictedEndTranslation.height) / 180
+                        let open = projected > 0.5
+                        withAnimation(.snappy(duration: 0.3)) {
+                            showDetails = open
+                            reveal = open ? 1 : 0
                         }
                     }
-                }
-                Button(original ? "Show edit" : "Original") { original.toggle() }
-                Spacer()
-                ShareLink(item: url)
-                Menu {
-                    Button("Save shown version to Photos") { export(url) }
-                    if shot.raw {
-                        Button("Save DNG to Photos") { export(shot.negative) }
-                        ShareLink("Share DNG", item: shot.negative)
+            )
+            .fullScreenCover(isPresented: $editing) { Editor(studio: studio, shot: shot) }
+            .task { details = await PhotoLibrary.shared.details(shot) }
+            .confirmationDialog(
+                "Delete local original and edits? Photos copies are kept.", isPresented: $confirm,
+                titleVisibility: .visible
+            ) {
+                Button("Delete from Roll", role: .destructive) {
+                    Task {
+                        do {
+                            try await PhotoLibrary.shared.delete(shot)
+                            dismiss()
+                            studio.shots.removeAll { $0.id == shot.id }
+                        } catch { message = error.localizedDescription }
                     }
-                } label: {
-                    Image(systemName: "square.and.arrow.down").frame(width: 44, height: 44)
                 }
-                Icon("Delete", "trash") { confirm = true }
-            }.padding(.horizontal)
-        }.font(.caption).navigationTitle(
-            original ? "Original" : shot.edit.profile.family + " · " + shot.edit.profile.name
-        )
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button("Edit") { editing = true } }
-        .fullScreenCover(isPresented: $editing) { Editor(studio: studio, shot: shot) }
-        .task { details = await PhotoLibrary.shared.details(shot) }
-        .confirmationDialog(
-            "Delete local original and edits? Photos copies are kept.", isPresented: $confirm,
-            titleVisibility: .visible
-        ) {
-            Button("Delete from Roll", role: .destructive) {
-                Task {
-                    do {
-                        try await PhotoLibrary.shared.delete(shot)
-                        dismiss()
-                        studio.shots.removeAll { $0.id == shot.id }
-                    } catch { message = error.localizedDescription }
-                }
-            }
-        }.alert("Roll", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            }.alert("Roll", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } }))
+        {
             Button("OK") {}
         } message: {
             Text(message ?? "")
