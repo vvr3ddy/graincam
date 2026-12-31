@@ -56,3 +56,14 @@ extern "C" [[ stitchable ]] float4 grade(coreimage::sample_t pixel,
     rgb -= shoulder - shoulder / (1 + shoulder * balance.w * 4);
     return float4(saturate(mix(float3(range.z), float3(range.w), rgb)), pixel.a);
 }
+
+// Finder aids run after grading. Never include these in still renders.
+extern "C" [[ stitchable ]] float4 guides(coreimage::sample_t pixel, coreimage::sample_t edges,
+                                        float2 enabled, coreimage::destination dest) {
+    float2 xy = dest.coord();
+    if (enabled.x > 0 && max(pixel.r, max(pixel.g, pixel.b)) >= 0.985f && fract((xy.x + xy.y)/18) < 0.5f)
+        return float4(0.05f, 0.05f, 0.05f, 1);
+    if (enabled.y > 0 && dot(edges.rgb,float3(0.2126f,0.7152f,0.0722f)) > 0.32f)
+        return float4(1, 0.45f, 0.16f, 1);
+    return pixel;
+}

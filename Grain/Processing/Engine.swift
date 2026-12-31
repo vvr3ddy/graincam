@@ -51,11 +51,13 @@ enum Engine {
         if let device { return CIContext(mtlDevice:device,options:options) }
         return CIContext(options:options)
     }()
-    static let kernel: CIColorKernel? = {
+    static let kernel = load("grade")
+    static let guides = load("guides")
+    private static func load(_ function: String) -> CIColorKernel? {
         guard let url = Bundle.main.url(forResource:"default",withExtension:"metallib"),
               let data = try? Data(contentsOf:url) else { return nil }
-        return try? CIColorKernel(functionName:"grade",fromMetalLibraryData:data)
-    }()
+        return try? CIColorKernel(functionName:function,fromMetalLibraryData:data)
+    }
 
     /// Uniform layout matches Grade.metal. The same arguments drive live and still rendering.
     static func uniforms(_ p: FilterProfile) -> [CIVector] {

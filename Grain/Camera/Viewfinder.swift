@@ -31,16 +31,32 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private var thumbnails = false
     private var diagnostics = false
     private var zebra = false
+    private var peaking = false
+    private var pixels = [UInt8](repeating:0,count:64*48*4)
+
+    /// Sample a small graded image at thumbnail cadence. No full frame readback.
+    private func histogram(_ image:CIImage) -> [Int] {
+        let normalized = image.transformed(by:.init(translationX:-image.extent.minX,y:-image.extent.minY))
+        let scaled = normalized.transformed(by:.init(scaleX:64/image.extent.width,y:48/image.extent.height))
+        Engine.context.render(scaled,toBitmap:&pixels,rowBytes:256,bounds:CGRect(x:0,y:0,width:64,height:48),format:.RGBA8,colorSpace:Engine.space)
+        var bins = [Int](repeating:0,count:64)
+        for i in stride(from:0,to:pixels.count,by:4) {
+            let luminance = Int(pixels[i])*54 + Int(pixels[i+1])*183 + Int(pixels[i+2])*19
+            bins[luminance >> 10] += 1
+        }
+        return bins
+    }
     func attach(_ layer: CAMetalLayer) {
         nonisolated(unsafe) let drawableLayer = layer
         queue.async { self.layer = drawableLayer }
     }
-    func update(_ recipe: ColourGradeConfiguration, owner:Studio, thumbnails:Bool, diagnostics:Bool, zebra:Bool) {
+    func update(_ recipe: ColourGradeConfiguration, owner:Studio, thumbnails:Bool, diagnostics:Bool, zebra:Bool, peaking:Bool) {
         queue.async { [self] in
             self.owner = owner
             self.thumbnails = thumbnails
             self.diagnostics = diagnostics
             self.zebra = zebra
+            self.peaking = peaking
             if self.recipe?.profile != recipe.profile { parameters = Engine.uniforms(recipe.profile) }
             self.recipe = recipe
         }
@@ -58,7 +74,13 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         let scale = min(target.width/bounds.width,target.height/bounds.height)
         let resized = source.transformed(by:.init(scaleX:scale,y:scale))
         let rendered = Engine.render(resized,recipe,parameters:parameters)
-        let placed = rendered.transformed(by:.init(translationX:target.width/2-rendered.extent.midX,y:target.height/2-rendered.extent.midY))
+        var display = rendered
+        if zebra || peaking {
+            let edges = peaking ? resized.applyingFilter("CIEdges",parameters:["inputIntensity":3]) : resized
+            let flags = CIVector(x:zebra ? 1:0,y:peaking ? 1:0)
+            display = Engine.guides?.apply(extent:rendered.extent,arguments:[rendered,edges,flags]) ?? rendered
+        }
+        let placed = display.transformed(by:.init(translationX:target.width/2-rendered.extent.midX,y:target.height/2-rendered.extent.midY))
         let canvas = CGRect(origin:.zero,size:target)
         let preview = placed.composited(over:CIImage(color:.black)).cropped(to:canvas)
         Engine.context.render(preview,to:drawable.texture,commandBuffer:command,bounds:canvas,colorSpace:Engine.space)
@@ -67,11 +89,13 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         command.commit()
         tick += 1
         if tick % 6 == 1 {
+            let bins = diagnostics ? histogram(rendered) : []
             let ratio = source.extent.width/source.extent.height
             let factor = 200/source.extent.width
             let small = source.transformed(by:.init(scaleX:factor,y:factor))
             let sample = thumbnails ? Engine.context.createCGImage(small,from:small.extent) : nil
             Task { @MainActor [weak owner] in
+                if !bins.isEmpty { owner?.bins = bins }
                 owner?.nativeAspect = ratio
                 owner?.ready = true
                 if let sample { owner?.sample = sample }

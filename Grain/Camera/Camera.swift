@@ -43,9 +43,11 @@ import CoreImage
     var nativeAspect = 0.75
     var browsing = false { didSet { refresh() } }
     var pro = false { didSet { refresh() } }
+    var bins = [Int]()
+    var peaking = false { didSet { refresh() } }
     var zebra = false { didSet { refresh() } }
     func refresh() {
-        camera.renderer.update(recipe,owner:self,thumbnails:browsing,diagnostics:pro,zebra:zebra)
+        camera.renderer.update(recipe,owner:self,thumbnails:browsing,diagnostics:pro,zebra:zebra,peaking:peaking)
     }
     var error: String?
     var busy = false
@@ -122,6 +124,23 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
     let renderer = LiveRenderer()
     var device: AVCaptureDevice?
     var current = Controls()
+    private var meterTimer: DispatchSourceTimer?
+    private func monitor() {
+        guard meterTimer == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue:queue)
+        timer.schedule(deadline:.now(),repeating:.milliseconds(250))
+        timer.setEventHandler { [weak self] in
+            guard let self, let device = self.device else { return }
+            let value = String(format:"ISO %.0f    1/%.0f s    %+.1f EV",device.iso,1/device.exposureDuration.seconds,device.exposureTargetOffset)
+            let flash = device.isFlashAvailable && self.photo.supportedFlashModes.contains(.on)
+            Task { @MainActor [weak owner = self.owner] in
+                owner?.meter = value
+                if owner?.limits.flash != flash { owner?.limits.flash = flash }
+            }
+        }
+        meterTimer = timer
+        timer.resume()
+    }
     var initialMode = true
     var wanted = false
     override init() {
@@ -146,6 +165,8 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
     }
     func stop() {
         wanted = false
+        meterTimer?.cancel()
+        meterTimer = nil
         session.stopRunning()
     }
     func start() {
@@ -186,7 +207,8 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
             configureOutput()
         }
         if !session.isRunning { session.startRunning() }
-        configure()
+        if initialMode { configure() }
+        monitor()
     }
     func orient() {
         for output in [video as AVCaptureOutput, photo] {

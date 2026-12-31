@@ -133,6 +133,22 @@ struct ProPanel: View {
         ScrollView {
             VStack(spacing: 10) {
                 Text(studio.meter).monospacedDigit()
+                HStack {
+                    Canvas { context,size in
+                        let bins = studio.bins
+                        let maximum = Double(max(1,bins.max() ?? 1))
+                        let width = size.width/64
+                        for (index,count) in bins.enumerated() {
+                            let height = size.height*sqrt(Double(count)/maximum)
+                            let bar = CGRect(x:CGFloat(index)*width,y:size.height-height,width:width,height:height)
+                            context.fill(Path(bar),with:.color(.white))
+                        }
+                    }.frame(height:36).accessibilityLabel("Luminance histogram")
+                    if Engine.guides != nil {
+                        Toggle("Zebra",isOn:$studio.zebra)
+                        Toggle("Peaking",isOn:$studio.peaking)
+                    }
+                }
                 if l.lock && !v.manual && !v.manualFocus { Toggle("AE / AF lock", isOn: $studio.controls.locked) }
                 if !v.locked {
                     if let iso = l.iso, let time = l.time {
