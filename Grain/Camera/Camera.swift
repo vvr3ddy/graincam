@@ -7,7 +7,7 @@ import CoreImage
     var sample: CGImage?
     let camera = Camera()
     var recipe = ColourGradeConfiguration(profile: FilterProfile.builtins[0]) {
-        didSet { camera.queue.async { [camera, recipe] in camera.update(recipe) } }
+        didSet { refresh() }
     }
     var limits = Limits()
     var lens = ""
@@ -15,7 +15,14 @@ import CoreImage
     var controls = Controls() {
         didSet { camera.queue.async { [camera, controls] in camera.apply(controls) } }
     }
-    var frame: CGImage?
+    var ready = false
+    var nativeAspect = 0.75
+    var browsing = false { didSet { refresh() } }
+    var pro = false { didSet { refresh() } }
+    var zebra = false { didSet { refresh() } }
+    func refresh() {
+        camera.renderer.update(recipe,owner:self,thumbnails:browsing,diagnostics:pro,zebra:zebra)
+    }
     var error: String?
     var busy = false
     var shots: [Shot] = []
@@ -44,34 +51,28 @@ import CoreImage
         } catch { self.error = error.localizedDescription }
     }
     func activate(_ active: Bool) {
-        camera.queue.async { [camera, recipe] in
-            camera.update(recipe)
+        refresh()
+        camera.queue.async { [camera] in
             camera.owner = self
             if active { camera.start() } else { camera.stop() }
         }
-        if !active { frame = nil }
+        if !active { ready = false }
     }
     func shoot() {
-        guard !busy, frame != nil else { return }
+        guard !busy, ready else { return }
         busy = true
-        camera.queue.async { [camera] in camera.capture() }
+        camera.queue.async { [camera, recipe] in camera.capture(recipe) }
     }
 }
 
 // Session, output delegates and device mutations are confined to queue.
-final class Camera: NSObject, @unchecked Sendable, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate {
+final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate {
     let queue = DispatchQueue(label: "grain.camera", qos: .userInitiated)
     weak var owner: Studio?
     let session = AVCaptureSession()
     let video = AVCaptureVideoDataOutput()
     let photo = AVCapturePhotoOutput()
-    let context = Engine.context
-    var look: ColourGradeConfiguration?
-    var parameters: [CIVector]?
-    func update(_ recipe: ColourGradeConfiguration) {
-        if look?.profile != recipe.profile { parameters = Engine.uniforms(recipe.profile) }
-        look = recipe
-    }
+    let renderer = LiveRenderer()
     var device: AVCaptureDevice?
     var current = Controls()
     var tick = 0
@@ -84,7 +85,7 @@ final class Camera: NSObject, @unchecked Sendable, AVCaptureVideoDataOutputSampl
         }
         center.addObserver(self, selector: #selector(pressure), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
     }
-    @objc func pressure() { context.clearCaches() }
+    @objc func pressure() { Engine.context.clearCaches() }
     @objc func changed(_ note: Notification) {
         let interrupted = note.name == AVCaptureSession.wasInterruptedNotification
         queue.async { [self] in
@@ -101,6 +102,7 @@ final class Camera: NSObject, @unchecked Sendable, AVCaptureVideoDataOutputSampl
         session.stopRunning()
     }
     func start() {
+        guard Engine.kernel != nil, Engine.device != nil else { return fail("Metal colour processing unavailable.") }
         wanted = true
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .notDetermined:
@@ -130,7 +132,7 @@ final class Camera: NSObject, @unchecked Sendable, AVCaptureVideoDataOutputSampl
             }
             device = d
             video.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
-            video.setSampleBufferDelegate(self, queue: queue)
+            video.setSampleBufferDelegate(renderer, queue: renderer.queue)
             video.alwaysDiscardsLateVideoFrames = true
             orient()
         }
@@ -142,29 +144,9 @@ final class Camera: NSObject, @unchecked Sendable, AVCaptureVideoDataOutputSampl
             if let c = output.connection(with: .video), c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
         }
     }
-    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        tick += 1
-        if tick % 10 == 0, let d = device {
-            let value = String(format: "ISO %.0f    1/%.0f s    %+.1f EV", d.iso, 1/d.exposureDuration.seconds, d.exposureTargetOffset)
-            Task { @MainActor [weak owner] in owner?.meter = value }
-        }
-        let source = CIImage(cvPixelBuffer: buffer)
-        let scale = min(1, 1080 / source.extent.width)
-        let image = source.transformed(by: .init(scaleX: scale, y: scale))
-        if tick % 6 == 0 {
-            let factor = 200 / image.extent.width
-            let small = image.transformed(by:.init(scaleX:factor,y:factor))
-            let sample = context.createCGImage(small,from:small.extent)
-            Task { @MainActor [weak owner] in owner?.sample = sample }
-        }
-        let processed = look.map { Engine.render(image,$0,parameters:parameters) } ?? image
-        guard let frame = context.createCGImage(processed, from: processed.extent) else { return }
-        Task { @MainActor [weak owner] in owner?.frame = frame }
-    }
     var pending: ColourGradeConfiguration?
-    func capture() {
-        pending = look
+    func capture(_ recipe: ColourGradeConfiguration) {
+        pending = recipe
         guard session.isRunning, !session.isInterrupted else { return fail("Camera unavailable.") }
         let settings = AVCapturePhotoSettings()
         if current.flash && device?.isFlashAvailable == true && photo.supportedFlashModes.contains(.on) { settings.flashMode = .on }

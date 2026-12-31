@@ -34,8 +34,6 @@ struct Icon: View {
 
 struct Finder: View {
     @Environment(\.scenePhase) var phase
-    @State var browsing = false
-    @State var pro = false
     @State var studio = Studio()
     @State private var page: Page?
     var body: some View {
@@ -43,7 +41,7 @@ struct Finder: View {
             HStack {
                 Icon("Gallery", "square.grid.2x2") { page = .gallery }
                 Spacer()
-                Button { browsing.toggle(); pro = false } label: {
+                Button { studio.browsing.toggle(); studio.pro = false } label: {
                     VStack {
                         Text(studio.recipe.profile.family.uppercased()).font(.caption2).tracking(2)
                         Text(studio.recipe.profile.name).font(.headline)
@@ -54,12 +52,12 @@ struct Finder: View {
             }
             ZStack {
                 Color.black
-                if let frame = studio.frame { Image(decorative: frame, scale: 1).resizable().scaledToFit() }
+                Viewfinder(renderer:studio.camera.renderer)
             }
-            if browsing { ProfileStrip(store:studio.profiles,source:studio.sample,recipe:$studio.recipe) }
-            if pro { ProPanel(studio: studio) }
+            if studio.browsing { ProfileStrip(store:studio.profiles,source:studio.sample,recipe:$studio.recipe) }
+            if studio.pro { ProPanel(studio: studio) }
             HStack {
-                Icon("Controls", "slider.horizontal.3") { pro.toggle(); browsing = false }
+                Icon("Controls", "slider.horizontal.3") { studio.pro.toggle(); studio.browsing = false }
                 if studio.limits.flash { Icon("Flash", studio.controls.flash ? "bolt.fill" : "bolt.slash") { studio.controls.flash.toggle() } }
                 Spacer()
                 Menu(String(format:"%.1f×",studio.controls.zoom)) {
@@ -70,7 +68,7 @@ struct Finder: View {
             }.padding(.horizontal)
             Button { studio.shoot() } label: {
                 Circle().fill(.white).padding(5).overlay(Circle().stroke(.white, lineWidth: 2)).frame(width: 76)
-            }.accessibilityLabel("Take photo").disabled(studio.busy || studio.frame == nil)
+            }.accessibilityLabel("Take photo").disabled(studio.busy || !studio.ready)
         }.onChange(of: phase == .active && page == nil, initial: true) { _, active in studio.activate(active) }
         .task { await studio.load() }
         .alert("Camera", isPresented: Binding(get: { studio.error != nil }, set: { if !$0 { studio.error = nil } })) {
