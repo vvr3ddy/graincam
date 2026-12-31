@@ -7,6 +7,8 @@ extension FilterProfile {
         var family = "Ricoh"
         func add(_ name: String, _ contrast: Double, _ saturation: Double, _ warmth: Double, _ green: Double, _ shadows: Double, _ grain: Double, _ roll: Double, _ extra: [Parameter:Double] = [:]) {
             var p = FilterProfile(id:family+"/"+name,family:family,name:name,values:[:])
+            p.cube = FilmCube(rawValue:family)
+            p[.lut] = name == "Neutral" || saturation == -100 ? 0 : 0.65
             p[.contrast] = contrast/100
             p[.saturation] = saturation/100
             p[.temperature] = warmth/100

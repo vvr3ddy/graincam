@@ -9,7 +9,7 @@ private enum SectionName: String, CaseIterable {
         case .wheels: [[.shadowX,.shadowY],[.midX,.midY],[.highX,.highY]]
         case .hsl: [[.redH,.redS,.redL],[.yellowH,.yellowS,.yellowL],[.greenH,.greenS,.greenL],[.cyanH,.cyanS,.cyanL],[.blueH,.blueS,.blueL],[.magentaH,.magentaS,.magentaL]]
         case .tone: [[.temperature,.tint,.exposure],[.contrast,.highlights,.shadows],[.saturation,.gamma,.hue],[.black,.white,.rolloff]]
-        case .film: [[.grain,.vignette,.fade],[.sharpness,.bloom]]
+        case .film: [[.grain,.vignette,.fade],[.lut,.sharpness,.bloom]]
         case .looks: []
         }
     }
@@ -63,7 +63,7 @@ struct GradePanel: View {
                             VStack(spacing:2) {
                                 ForEach(keys.indices,id:\.self) { index in
                                     let key = keys[index]
-                                    let title = section == .hsl ? ["Hue","Saturation","Lightness"][index] : key.rawValue.capitalized
+                                    let title = section == .hsl ? ["Hue","Saturation","Lightness"][index] : (key == .lut ? "LUT" : key.rawValue.capitalized)
                                     dial(title,binding(key),key.range)
                                 }
                             }

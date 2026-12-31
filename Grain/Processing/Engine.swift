@@ -3,6 +3,7 @@ import Metal
 import CoreImage
 
 enum Parameter: String, CaseIterable, Codable {
+    case lut
     case exposure, contrast, saturation, temperature, tint, highlights, shadows, black, white, gamma, red, green, blue, hue, grain, vignette, fade, sharpness, bloom, rolloff
     case redGain, greenGain, blueGain, redGreen, redBlue, greenRed, greenBlue, blueRed, blueGreen
     case master, shadowX, shadowY, midX, midY, highX, highY
@@ -11,7 +12,7 @@ enum Parameter: String, CaseIterable, Codable {
     var range: ClosedRange<Double> {
         switch self {
         case .exposure: -3...3
-        case .grain,.vignette,.fade,.sharpness,.bloom,.rolloff: 0...1
+        case .lut,.grain,.vignette,.fade,.sharpness,.bloom,.rolloff: 0...1
         default: -1...1
         }
     }
@@ -22,6 +23,7 @@ struct FilterProfile: Codable, Identifiable, Hashable {
     var name: String
     var values: [String:Double]
     var intensity: Double?
+    var cube: FilmCube?
     subscript(_ key: Parameter) -> Double {
         get { values[key.rawValue] ?? 0 }
         set { values[key.rawValue] = newValue }
@@ -92,7 +94,10 @@ enum Engine {
         guard a > 0 else { return image }
         let p = recipe.profile
         let scale = max(rect.width,rect.height)/1600
-        guard var out = kernel?.apply(extent:image.extent,arguments:[image] + (parameters ?? uniforms(p))) else {
+        let input = p.cube?.apply(to:image,strength:p[.lut]) ?? image
+        var arguments: [Any] = [input]
+        arguments.append(contentsOf:parameters ?? uniforms(p))
+        guard var out = kernel?.apply(extent:image.extent,arguments:arguments) else {
             preconditionFailure("Missing grade function in default.metallib")
         }
         if p[.sharpness] > 0 { out = out.applyingFilter("CISharpenLuminance", parameters:["inputSharpness":p[.sharpness],"inputRadius":max(0.5,scale)]) }
