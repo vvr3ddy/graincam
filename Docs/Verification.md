@@ -47,7 +47,7 @@ After 60 delivered frames the diagnostic samples the source and graded frame on 
 
 ## Current verification boundary
 
-The simulator harness, unsigned iOS Release build and signed Debug build passed. The Debug build ran on an iPhone SE (third generation). The configured development team could not register the existing bundle ID. For the phone only, the build used the command-line override `PRODUCT_BUNDLE_IDENTIFIER=me.vvr3ddy.grain.dev` with automatic signing. Use an identifier available to your signing team.
+The simulator harness, unsigned iOS Release build and signed Debug build passed. The Debug build ran on an iPhone SE (third generation). An earlier bundle ID was unavailable to the selected team. For the physical comparison, the build used the command-line override `PRODUCT_BUNDLE_IDENTIFIER=me.vvr3ddy.grain.dev` with automatic signing. The subsequent signed Debug build with the updated project ID `me.vvr3ddy.graincam` also compiled without overrides. Use an identifier available to your signing team.
 
 The phone passed the 67-profile render harness. AVFoundation returned 750 × 1000 video and a 3024 × 4032 still. The initial point-sampled measurement was 38.23 levels. After changing the diagnostic to low-pass both inputs before sampling, the following separate runs were recorded. The scene and lighting were uncontrolled. These observations cannot establish the cause of the first result or a calibrated colour tolerance.
 
