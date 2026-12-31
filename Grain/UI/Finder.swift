@@ -36,6 +36,16 @@ struct Finder: View {
                 }
             }.animation(.snappy(duration:0.22),value:studio.panel)
         }.background(.black).ignoresSafeArea(.keyboard).statusBarHidden()
+        .cameraFeedback(trigger:studio.mode)
+        .cameraFeedback(trigger:studio.recipe.profile.id)
+        .cameraFeedback(trigger:studio.panel)
+        .cameraFeedback(.impact(weight:.light),trigger:studio.controls.locked)
+        .cameraFeedback(.impact(weight:.light),trigger:studio.controls.holdExposure)
+        .sensoryFeedback(trigger:studio.recording && !studio.finishing) { _,started in
+            guard UserDefaults.standard.bool(forKey:"haptics") else { return nil }
+            return started ? .start:.stop
+        }
+        .sensoryFeedback(.selection,trigger:studio.lens) { old,_ in !old.isEmpty && UserDefaults.standard.bool(forKey:"haptics") }
         .onChange(of:phase == .active && !roll,initial:true) { _,active in studio.activate(active) }
         .onChange(of:geotag) { _,enabled in studio.geotags.enable(enabled && studio.active) }
         .onChange(of:histogram,initial:true) { _,enabled in studio.histogram = enabled }
@@ -286,11 +296,13 @@ private struct DeckKey:ButtonStyle {
     }
 }
 private struct SpeedSelector:View {
+    @State private var detent = 0
     let studio:Studio
     private func step(_ factor:Double) {
         guard let range = studio.limits.time else { return }
         studio.controls.manual = true
-        studio.controls.time = max(range.lowerBound,min(range.upperBound,studio.controls.time*factor))
+        let next = max(range.lowerBound,min(range.upperBound,studio.controls.time*factor))
+        if next != studio.controls.time { detent += 1; studio.controls.time = next }
     }
     var body:some View {
         let time = studio.controls.time
@@ -306,7 +318,8 @@ private struct SpeedSelector:View {
                 Spacer(minLength:0)
                 Icon("Slower","chevron.right") { step(factor) }
             }
-        }.disabled(studio.limits.time == nil || studio.controls.locked || studio.controls.holdExposure)
+        }.cameraFeedback(trigger:detent)
+        .disabled(studio.limits.time == nil || studio.controls.locked || studio.controls.holdExposure)
         .background(.black,in:RoundedRectangle(cornerRadius:10))
     }
 }

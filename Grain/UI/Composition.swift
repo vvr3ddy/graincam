@@ -6,6 +6,7 @@ struct Composition: View {
     @AppStorage("grid") private var grid = true
     @AppStorage("level") private var level = false
     @State private var zoom: Double?
+    @State private var focusTick = 0
     @State private var interaction = 0
     @State private var point: CGPoint?
     @State private var angle = 0.0
@@ -29,6 +30,7 @@ struct Composition: View {
         let y = min(1,max(0,crop.minY+location.y/height*crop.height))
         studio.focus(Self.sensorPoint(x:x,y:y,front:l.front,angle:studio.previewAngle))
         withAnimation(.snappy(duration:0.18)) { point = location }
+        focusTick += 1
         interaction += 1
     }
     var body: some View {
@@ -112,7 +114,7 @@ struct Composition: View {
                         if !held { point = nil; studio.focus(CGPoint(x:0.5,y:0.5)) }
                     }
             }.frame(width: size.width, height: size.height)
-        }.background(.black)
+        }.background(.black).cameraFeedback(.impact(weight:.light),trigger:focusTick)
             .task(id: level && studio.ready) {
                 guard level && studio.ready && motion.isDeviceMotionAvailable else { return }
                 motion.deviceMotionUpdateInterval = 1.0 / 30

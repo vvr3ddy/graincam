@@ -72,8 +72,12 @@ import MetalKit
         if let opposite = studio.limits.opposite {
             studio.switchLens(opposite)
             try await wait { studio.lens == opposite }
+            try await Task.sleep(for:.milliseconds(650))
+            print("GRAIN_FRONT rotation=\(studio.previewAngle) ratio=\(studio.nativeAspect) front=\(studio.limits.front)")
             studio.switchLens(originalLens)
             try await wait { studio.lens == originalLens }
+            try await Task.sleep(for:.milliseconds(450))
+            print("GRAIN_REAR rotation=\(studio.previewAngle) ratio=\(studio.nativeAspect)")
             precondition(studio.recipe.profile == profile)
             print("GRAIN_LENS_ROUNDTRIP_PASS")
         }

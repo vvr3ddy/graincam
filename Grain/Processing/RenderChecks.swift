@@ -73,6 +73,9 @@
             precondition(gray(0.1,.white,1) == gray(0.1,.white,0))
             precondition(gray(0.9,.white,0.5) < gray(0.9,.white,0))
             precondition(gray(0,.fade,1) > 0 && gray(0.85,.fade,1) == gray(0.85,.fade,0))
+            precondition(gray(0.25,.masterLow,1) > gray(0.25,.masterLow,0))
+            precondition(gray(0.75,.masterLow,1) == gray(0.75,.masterLow,0))
+            precondition(gray(0.75,.redHigh,1) > gray(0.75,.redHigh,0))
             var test = original
             test.turns = -1
             test.crop = 0

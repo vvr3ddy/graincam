@@ -132,6 +132,8 @@ struct GradePanel: View {
                 }
             }
         }.font(.caption).padding(.horizontal, 8).background(Color.charcoal)
+            .cameraFeedback(trigger:section)
+            .cameraFeedback(trigger:channel)
             .alert("Save recipe", isPresented: $naming) {
                 TextField("Name", text: $name)
                 Button("Cancel", role: .cancel) {}
