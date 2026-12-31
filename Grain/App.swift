@@ -62,10 +62,9 @@ struct Finder: View {
                 Spacer()
                 Icon("Settings", "gearshape") { page = .settings }
             }
-            ZStack {
-                Color.black
-                Viewfinder(renderer:studio.camera.renderer)
-            }
+            Composition(studio:studio)
+                .overlay { if studio.countdown > 0 { Text(String(studio.countdown)).font(.largeTitle.monospacedDigit()) } }
+                .overlay { if studio.busy { Color.black.opacity(0.14).allowsHitTesting(false) } }
             if studio.browsing { GradePanel(studio:studio) }
             if studio.pro { ProPanel(studio: studio) }
             HStack {
@@ -86,9 +85,29 @@ struct Finder: View {
                     }
                 }
             }.padding(.horizontal)
-            Button { studio.shoot() } label: {
-                Circle().fill(.white).padding(5).overlay(Circle().stroke(.white, lineWidth: 2)).frame(width: 76)
-            }.accessibilityLabel("Take photo").disabled(studio.busy || !studio.ready)
+            HStack {
+                Menu {
+                    ForEach([0,3,10],id:\.self) { seconds in Button(seconds == 0 ? "Off":"\(seconds) s") { studio.delay = seconds } }
+                    Button("Three shots") { studio.delay = -1 }
+                } label: {
+                    VStack {
+                        Image(systemName:"timer")
+                        Text(studio.delay < 0 ? "×3":studio.delay == 0 ? "Off":"\(studio.delay)s").font(.caption2)
+                    }.frame(width:56,height:56)
+                }
+                Spacer()
+                Button { studio.trigger() } label: {
+                    Circle().fill(Color(white:0.96)).padding(5).overlay(Circle().stroke(.white,lineWidth:2)).frame(width:72)
+                        .scaleEffect(studio.busy ? 0.89:1).animation(.snappy, value:studio.busy)
+                }.accessibilityLabel("Take photo").disabled(studio.busy || !studio.ready || studio.countdown > 0)
+                Spacer()
+                Button { page = .gallery } label: {
+                    Color.charcoal.frame(width:56,height:56).overlay {
+                        if let shot = studio.shots.first { PhotoImage(url:shot.developed,pixels:180).scaledToFill() }
+                        else { Image(systemName:"photo") }
+                    }.clipped()
+                }.accessibilityLabel("Camera roll")
+            }.padding(.horizontal,22).padding(.bottom,6)
         }.onChange(of: phase == .active && page == nil, initial: true) { _, active in studio.activate(active) }
         .task { await studio.load() }
         .alert("Camera", isPresented: Binding(get: { studio.error != nil }, set: { if !$0 { studio.error = nil } })) {
@@ -96,7 +115,7 @@ struct Finder: View {
             Button("Close", role: .cancel) {}
         } message: { Text(studio.error ?? "") }
         .background(Color.charcoal).sheet(item: $page) { route in
-            if route == .gallery { Gallery(studio:studio) } else { Text("Settings") }
+            if route == .gallery { Gallery(studio:studio) } else { Preferences(studio:studio) }
         }
     }
 }

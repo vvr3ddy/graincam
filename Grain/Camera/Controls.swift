@@ -6,6 +6,7 @@ struct Limits {
     var time: ClosedRange<Double>?
     var bias: ClosedRange<Double>?
     var zoom = 1.0...1.0
+    var point = false
     var manualFocus = false
     var lock = false
     var balance = false
@@ -64,6 +65,7 @@ extension Camera {
             l.bias = Double(d.minExposureTargetBias)...Double(d.maxExposureTargetBias)
         }
         l.zoom = d.minAvailableVideoZoomFactor...min(10,d.maxAvailableVideoZoomFactor)
+        l.point = d.isFocusPointOfInterestSupported || d.isExposurePointOfInterestSupported
         l.manualFocus = d.isLockingFocusWithCustomLensPositionSupported && d.isFocusModeSupported(.continuousAutoFocus)
         l.balance = d.isLockingWhiteBalanceWithCustomDeviceGainsSupported && d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance)
         l.lock = d.isFocusModeSupported(.locked) && d.isExposureModeSupported(.locked) && d.isFocusModeSupported(.continuousAutoFocus) && d.isExposureModeSupported(.continuousAutoExposure)
@@ -76,7 +78,10 @@ extension Camera {
         values.iso = Double(d.iso)
         values.time = d.exposureDuration.seconds
         current = values
+        let launchMode = initialMode ? Mode(rawValue:UserDefaults.standard.string(forKey:"mode") ?? "") : nil
+        initialMode = false
         Task { @MainActor [weak owner, l, values] in
+            if let launchMode { owner?.mode = launchMode }
             owner?.limits = l
             if let owner, !owner.modes.contains(owner.mode) { owner.mode = .photo }
             owner?.controls = values

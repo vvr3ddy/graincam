@@ -4,6 +4,30 @@ import CoreImage
 
 @MainActor @Observable final class Studio {
     let profiles = ProfileStore()
+    var delay = 0
+    var countdown = 0
+    var burstRemaining = 0
+    private var timer: Task<Void,Never>?
+    init() {
+        let defaults = UserDefaults.standard
+        defaults.register(defaults:["strength":1.0,"haptics":true])
+        recipe.profile = profiles.all.first { $0.id == defaults.string(forKey:"defaultProfile") } ?? FilterProfile.builtins[0]
+        recipe.strength = defaults.double(forKey:"strength")
+        recipe.aspect = defaults.double(forKey:"aspect")
+    }
+    func trigger() {
+        guard ready && !busy && countdown == 0 else { return }
+        burstRemaining = delay < 0 ? 2 : 0
+        countdown = max(delay,0)
+        timer = Task {
+            while countdown > 0 {
+                try? await Task.sleep(for:.seconds(1))
+                guard !Task.isCancelled else { return }
+                countdown -= 1
+            }
+            if !Task.isCancelled { shoot() }
+        }
+    }
     var sample: CGImage?
     let camera = Camera()
     var recipe = ColourGradeConfiguration(profile: FilterProfile.builtins[0]) {
@@ -39,7 +63,13 @@ import CoreImage
     }
     func receive(_ request: CaptureRequest) async {
         guard let data = request.original else { busy = false; return }
-        defer { busy = false }
+        defer {
+            busy = false
+            if burstRemaining > 0 && ready && error == nil {
+                burstRemaining -= 1
+                shoot()
+            }
+        }
         do {
             let shot = try await PhotoLibrary.shared.capture(data, recipe:request.recipe, raw:request.negative,latitude:request.location?.latitude,longitude:request.location?.longitude)
             try await PhotoLibrary.shared.develop(shot)
@@ -59,7 +89,7 @@ import CoreImage
             camera.owner = self
             if active { camera.start() } else { camera.stop() }
         }
-        if !active { ready = false }
+        if !active { ready = false; timer?.cancel(); countdown = 0; burstRemaining = 0 }
     }
     let geotags = Geotags()
     var modes: [Mode] {
@@ -75,6 +105,7 @@ import CoreImage
     }
     func shoot() {
         guard !busy, ready else { return }
+        if UserDefaults.standard.bool(forKey:"haptics") { UIImpactFeedbackGenerator(style:.medium).impactOccurred() }
         busy = true
         let request = CaptureRequest(recipe:recipe,mode:mode,location:geotags.coordinate)
         camera.queue.async { [camera] in camera.capture(request) }
@@ -91,7 +122,7 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
     let renderer = LiveRenderer()
     var device: AVCaptureDevice?
     var current = Controls()
-    var tick = 0
+    var initialMode = true
     var wanted = false
     override init() {
         super.init()
@@ -133,7 +164,8 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
             session.beginConfiguration()
             session.sessionPreset = .photo
             defer { session.commitConfiguration() }
-            guard let d = AVCaptureDevice.default(for: .video),
+            let preferred = UserDefaults.standard.string(forKey:"preferredLens")
+            guard let d = Self.lenses().first(where: { $0.uniqueID == preferred }) ?? AVCaptureDevice.default(for: .video),
                   let input = try? AVCaptureDeviceInput(device: d), session.canAddInput(input) else {
                 return fail("No camera available. Connect a physical iPhone.")
             }
