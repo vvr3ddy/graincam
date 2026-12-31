@@ -14,7 +14,9 @@ enum Parameter: String, CaseIterable, Codable {
     var range: ClosedRange<Double> {
         switch self {
         case .exposure: -3...3
-        case .lut, .grainSize, .grainColour, .grainSeed, .grain, .vignette, .fade, .sharpness, .bloom, .rolloff: 0...1
+        case .lut, .grainSize, .grainColour, .grainSeed, .grain, .vignette, .fade, .sharpness, .bloom,
+            .rolloff:
+            0...1
         default: -1...1
         }
     }
@@ -43,7 +45,7 @@ struct ColourGradeConfiguration: Codable, Hashable {
     func bounds(_ size: CGSize) -> CGRect {
         guard size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else { return .zero }
         let ratio = aspect.isFinite && aspect > 0 ? aspect : size.width / size.height
-        let crop = self.crop.isFinite ? min(4,max(1,self.crop)):1
+        let crop = self.crop.isFinite ? min(4, max(1, self.crop)) : 1
         let width = min(size.width, size.height * ratio) / crop
         let height = width / ratio
         return CGRect(
@@ -86,13 +88,13 @@ enum Engine {
                 1 + p[.white] * 0.15),
             vector(p[.red], p[.green], p[.blue], p[.master]),
             vector(p[.shadowX], p[.shadowY], p[.midX], p[.midY]),
-            vector(p[.highX], p[.highY], p[.fade],p[.masterLow]),
-            vector(p[.redH], p[.redS], p[.redL],p[.redHigh]),
+            vector(p[.highX], p[.highY], p[.fade], p[.masterLow]),
+            vector(p[.redH], p[.redS], p[.redL], p[.redHigh]),
             vector(p[.yellowH], p[.yellowS], p[.yellowL]),
-            vector(p[.greenH], p[.greenS], p[.greenL],p[.greenHigh]),
+            vector(p[.greenH], p[.greenS], p[.greenL], p[.greenHigh]),
             vector(p[.cyanH], p[.cyanS], p[.cyanL]),
-            vector(p[.blueH], p[.blueS], p[.blueL],p[.blueHigh]),
-            vector(p[.magentaH], p[.magentaS], p[.magentaL],p[.masterHigh]),
+            vector(p[.blueH], p[.blueS], p[.blueL], p[.blueHigh]),
+            vector(p[.magentaH], p[.magentaS], p[.magentaL], p[.masterHigh]),
         ]
     }
     static func render(_ source: CIImage, _ recipe: ColourGradeConfiguration, parameters: [CIVector]? = nil)
@@ -106,16 +108,17 @@ enum Engine {
         if recipe.night {
             image = image.applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": 0.04])
         }
-        func finish(_ result:CIImage) -> CIImage {
+        func finish(_ result: CIImage) -> CIImage {
             guard recipe.mono else { return result }
-            let y = CIVector(x:0.2126,y:0.7152,z:0.0722,w:0)
-            return result.applyingFilter("CIColorMatrix",parameters:["inputRVector":y,"inputGVector":y,"inputBVector":y])
+            let y = CIVector(x: 0.2126, y: 0.7152, z: 0.0722, w: 0)
+            return result.applyingFilter(
+                "CIColorMatrix", parameters: ["inputRVector": y, "inputGVector": y, "inputBVector": y])
         }
-        let a = recipe.strength.isFinite ? min(1,max(0,recipe.strength)):0
+        let a = recipe.strength.isFinite ? min(1, max(0, recipe.strength)) : 0
         guard a > 0 else { return finish(image) }
         let p = recipe.profile
         let scale = max(rect.width, rect.height) / 1600
-        let input = p.cube?.apply(to: image, strength: min(1,max(0,p[.lut]))) ?? image
+        let input = p.cube?.apply(to: image, strength: min(1, max(0, p[.lut]))) ?? image
         var arguments: [Any] = [input]
         arguments.append(contentsOf: parameters ?? uniforms(p))
         guard var out = kernel?.apply(extent: image.extent, arguments: arguments) else {
@@ -136,10 +139,12 @@ enum Engine {
                 "CIVignette", parameters: ["inputIntensity": p[.vignette] * 2, "inputRadius": 1.2])
         }
         if p[.grain] > 0 {
-            let size = max(0.001,scale*(1+3*p[.grainSize]))
-            let geometry = CIVector(x:rect.minX,y:rect.minY,z:size,w:(65535*p[.grainSeed]).rounded())
-            let response = CIVector(x:p[.grain],y:p[.grainColour])
-            guard let textured = grain?.apply(extent:rect,arguments:[out,geometry,response]) else { return nil }
+            let size = max(0.001, scale * (1 + 3 * p[.grainSize]))
+            let geometry = CIVector(x: rect.minX, y: rect.minY, z: size, w: (65535 * p[.grainSeed]).rounded())
+            let response = CIVector(x: p[.grain], y: p[.grainColour])
+            guard let textured = grain?.apply(extent: rect, arguments: [out, geometry, response]) else {
+                return nil
+            }
             out = textured
         }
         if a < 1 {

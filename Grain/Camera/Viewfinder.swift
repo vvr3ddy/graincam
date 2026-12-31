@@ -16,22 +16,28 @@ struct Viewfinder: UIViewRepresentable {
     }
     func makeCoordinator() -> Coordinator {
         // The primary action includes Volume Down. Only secondary releases take stills.
-        Coordinator(AVCaptureEventInteraction(primary: { event in
-            #if DEBUG
-            if event.phase == .ended { print("GRAIN_PRIMARY_RELEASE") }
-            #endif
-        }, secondary: { [weak studio] event in
-            guard event.phase == .ended else { return }
-            #if DEBUG
-            print("GRAIN_SECONDARY_RELEASE")
-            #endif
-            Task { @MainActor in studio?.hardwareShutter() }
-        }))
+        Coordinator(
+            AVCaptureEventInteraction(
+                primary: { event in
+                    #if DEBUG
+                        if event.phase == .ended { print("GRAIN_PRIMARY_RELEASE") }
+                    #endif
+                },
+                secondary: { [weak studio] event in
+                    guard event.phase == .ended else { return }
+                    #if DEBUG
+                        print("GRAIN_SECONDARY_RELEASE")
+                    #endif
+                    Task { @MainActor in studio?.hardwareShutter() }
+                }))
     }
     func makeUIView(context: Context) -> MTKView {
         let view = MTKView(frame: .zero, device: Engine.device)
         #if DEBUG
-        if FinderCheck.enabled { FinderCheck.mounted = view; FinderCheck.builds += 1 }
+            if FinderCheck.enabled {
+                FinderCheck.mounted = view
+                FinderCheck.builds += 1
+            }
         #endif
         view.addInteraction(context.coordinator.buttons)
         view.isPaused = true
@@ -48,11 +54,13 @@ struct Viewfinder: UIViewRepresentable {
     func updateUIView(_ view: MTKView, context: Context) {
         let coordinator = context.coordinator
         let id = studio.lens
-        if id != coordinator.lens, let device = AVCaptureDevice(uniqueID:id) {
+        if id != coordinator.lens, let device = AVCaptureDevice(uniqueID: id) {
             coordinator.lens = id
-            let rotation = AVCaptureDevice.RotationCoordinator(device:device,previewLayer:view.layer)
+            let rotation = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: view.layer)
             coordinator.rotation = rotation
-            coordinator.observation = rotation.observe(\.videoRotationAngleForHorizonLevelPreview,options:[.initial,.new]) { [weak studio] rotation,_ in
+            coordinator.observation = rotation.observe(
+                \.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]
+            ) { [weak studio] rotation, _ in
                 let angle = rotation.videoRotationAngleForHorizonLevelPreview
                 Task { @MainActor in
                     guard let studio, studio.lens == id else { return }
@@ -67,7 +75,9 @@ struct Viewfinder: UIViewRepresentable {
     }
 }
 
-final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
+final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
+    AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable
+{
     let queue = DispatchQueue(label: "grain.frames", qos: .userInteractive)
     private let commands = Engine.device?.makeCommandQueue()
     private let slots = DispatchSemaphore(value: 2)
@@ -81,6 +91,7 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     #endif
     private var tick = 0
     private var renderFailed = false
+    private var constrained = false
     private var diagnostics = false
     private var zebra = false
     private var peaking = false
@@ -121,22 +132,25 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     var mirror = false
     var recordSound: Bool?
     private var movie: Movie?
-    func finishMovie(_ failure:String? = nil) {
+    func finishMovie(_ failure: String? = nil) {
         recordSound = nil
-        let complete: @Sendable (URL?,String?) -> Void = { [weak owner] url,message in
+        let complete: @Sendable (URL?, String?) -> Void = { [weak owner] url, message in
             Task { @MainActor in
                 guard let camera = owner?.camera else { return }
-                camera.queue.async { camera.movieFinished(url,failure ?? message) }
+                camera.queue.async { camera.movieFinished(url, failure ?? message) }
             }
         }
-        if let movie { movie.finish(complete) } else { complete(nil,failure) }
+        if let movie { movie.finish(complete) } else { complete(nil, failure) }
         movie = nil
     }
     func captureOutput(
         _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer,
         from connection: AVCaptureConnection
     ) {
-        if output is AVCaptureAudioDataOutput { movie?.appendAudio(sampleBuffer); return }
+        if output is AVCaptureAudioDataOutput {
+            movie?.appendAudio(sampleBuffer)
+            return
+        }
         guard let recipe, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer),
             let layer, slots.wait(timeout: .now()) == .success
         else { return }
@@ -147,14 +161,23 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         let source = CIImage(cvPixelBuffer: buffer)
         if let sound = recordSound {
             do {
-                guard let frame = Engine.render(source,recipe,parameters:parameters) else { throw MovieError.write }
-                if movie == nil { movie = try Movie(extent:frame.extent,sound:sound) }
-                try movie?.append(frame,at:sampleBuffer.presentationTimeStamp)
+                guard let frame = Engine.render(source, recipe, parameters: parameters) else {
+                    throw MovieError.write
+                }
+                if movie == nil { movie = try Movie(extent: frame.extent, sound: sound) }
+                try movie?.append(frame, at: sampleBuffer.presentationTimeStamp)
             } catch { finishMovie(error.localizedDescription) }
         }
         let target = CGSize(width: drawable.texture.width, height: drawable.texture.height)
         let bounds = recipe.bounds(source.extent.size)
-        let scale = min(target.width / bounds.width, target.height / bounds.height)
+        if tick % 30 == 0 {
+            let system = ProcessInfo.processInfo
+            constrained =
+                system.isLowPowerModeEnabled || system.thermalState == .serious
+                || system.thermalState == .critical
+        }
+        let fit = min(target.width / bounds.width, target.height / bounds.height)
+        let scale = constrained ? min(1, fit * 0.75) : fit
         let resized = source.transformed(by: .init(scaleX: scale, y: scale))
         guard let rendered = Engine.render(resized, recipe, parameters: parameters) else {
             slots.signal()
@@ -198,8 +221,10 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             }
         #endif
         if mirror {
-            display = display.transformed(by:CGAffineTransform(a:-1,b:0,c:0,d:1,tx:2*display.extent.midX,ty:0))
+            display = display.transformed(
+                by: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 2 * display.extent.midX, ty: 0))
         }
+        if scale < fit { display = display.transformed(by: .init(scaleX: fit / scale, y: fit / scale)) }
         let placed = display.transformed(
             by: .init(
                 translationX: target.width / 2 - rendered.extent.midX,
@@ -212,7 +237,7 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         command.addCompletedHandler { [slots] _ in slots.signal() }
         command.commit()
         tick += 1
-        if tick % 6 == 1 {
+        if tick % (constrained ? 12 : 6) == 1 {
             let bins = diagnostics ? histogram(rendered) : []
             let ratio = source.extent.width / source.extent.height
             Task { @MainActor [weak owner] in

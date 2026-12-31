@@ -42,21 +42,36 @@ import UIKit
     var lens = ""
     var readings = Readings()
     var zoom: Double {
-        get { limits.usesCrop ? recipe.crop:controls.zoom }
+        get { limits.usesCrop ? recipe.crop : controls.zoom }
         set {
             let range = limits.adjustmentRange
-            let factor = min(range.upperBound,max(range.lowerBound,newValue))
-            if limits.usesCrop { recipe.crop = factor }
-            else { controls.zoom = factor }
+            let factor = min(range.upperBound, max(range.lowerBound, newValue))
+            if limits.usesCrop { recipe.crop = factor } else { controls.zoom = factor }
         }
     }
     var histogram = false { didSet { refresh() } }
-    func switchLens(_ id:String) {
+    func setManualExposure(_ enabled: Bool, step: Double = 1) {
+        guard let duration = limits.time, let iso = limits.iso else { return }
+        var next = controls
+        if enabled {
+            next.locked = false
+            next.holdExposure = false
+            if !next.manual && readings.seconds > 0 {
+                next.time = readings.seconds
+                next.iso = min(iso.upperBound, max(iso.lowerBound, readings.sensitivity))
+            }
+            next.time = min(duration.upperBound, max(duration.lowerBound, next.time * step))
+        }
+        next.manual = enabled
+        controls = next
+    }
+    func switchLens(_ id: String) {
         guard !busy, !recording, lens != id else { return }
         camera.queue.async { [camera] in camera.change(id) }
     }
-    func focus(_ point:CGPoint, focusOnly:Bool = false) {
-        camera.queue.async { [camera,controls] in camera.apply(controls,point:point,focusOnly:focusOnly) }
+    func focus(_ point: CGPoint, focusOnly: Bool = false) {
+        camera.queue.async { [camera, controls] in camera.apply(controls, point: point, focusOnly: focusOnly)
+        }
     }
     var controls = Controls() {
         didSet { camera.queue.async { [camera, controls] in camera.apply(controls) } }
@@ -68,7 +83,8 @@ import UIKit
     private var lastPress = ContinuousClock.now - .seconds(1)
     func hardwareShutter() {
         guard active, ready, !busy, countdown == 0, panel != .settings,
-              lastPress.duration(to:.now) > .milliseconds(350) else { return }
+            lastPress.duration(to: .now) > .milliseconds(350)
+        else { return }
         lastPress = .now
         trigger()
     }
@@ -141,7 +157,7 @@ import UIKit
     }
     func activate(_ active: Bool) {
         #if DEBUG && targetEnvironment(simulator)
-        if FinderCheck.enabled { return }
+            if FinderCheck.enabled { return }
         #endif
         self.active = active
         geotags.enable(active && UserDefaults.standard.bool(forKey: "geotag"))

@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Parameter {
-    var title:String {
+    var title: String {
         switch self {
         case .lut: "LUT"
         case .grainSize: "Size"
@@ -29,16 +29,22 @@ private enum SectionName: String, CaseIterable {
                 [.redGain, .redGreen, .redBlue], [.greenGain, .greenRed, .greenBlue],
                 [.blueGain, .blueRed, .blueGreen],
             ]
-        case .curves: [[.masterLow,.master,.masterHigh],[.redLow,.red,.redHigh],[.greenLow,.green,.greenHigh],[.blueLow,.blue,.blueHigh]]
+        case .curves:
+            [
+                [.masterLow, .master, .masterHigh], [.redLow, .red, .redHigh],
+                [.greenLow, .green, .greenHigh], [.blueLow, .blue, .blueHigh],
+            ]
         case .wheels: [[.shadowX, .shadowY], [.midX, .midY], [.highX, .highY]]
         case .hsl:
             [
                 [.redH, .redS, .redL], [.yellowH, .yellowS, .yellowL], [.greenH, .greenS, .greenL],
                 [.cyanH, .cyanS, .cyanL], [.blueH, .blueS, .blueL], [.magentaH, .magentaS, .magentaL],
             ]
-        case .tone: [[.exposure,.contrast,.gamma],[.shadows,.highlights,.rolloff],[.black,.white,.fade]]
-        case .colour: [[.temperature,.tint],[.saturation,.hue]]
-        case .film: [[.grain,.grainSize,.grainColour],[.grainSeed,.vignette],[.lut,.sharpness,.bloom]]
+        case .tone:
+            [[.exposure, .contrast, .gamma], [.shadows, .highlights, .rolloff], [.black, .white, .fade]]
+        case .colour: [[.temperature, .tint], [.saturation, .hue]]
+        case .film:
+            [[.grain, .grainSize, .grainColour], [.grainSeed, .vignette], [.lut, .sharpness, .bloom]]
         case .looks: []
         }
     }
@@ -48,9 +54,9 @@ private enum SectionName: String, CaseIterable {
         case .curves: ["RGB", "Red", "Green", "Blue"]
         case .wheels: ["Shadows", "Midtones", "Highlights"]
         case .hsl: ["R", "Y", "G", "C", "B", "M"]
-        case .tone: ["Light","Recovery","Range"]
-        case .colour: ["Balance","Colour"]
-        case .film: ["Grain","Texture","Detail"]
+        case .tone: ["Light", "Recovery", "Range"]
+        case .colour: ["Balance", "Colour"]
+        case .film: ["Grain", "Texture", "Detail"]
         case .looks: []
         }
     }
@@ -81,32 +87,42 @@ struct GradePanel: View {
                 Button {
                     name = studio.recipe.profile.name
                     naming = true
-                } label: { Image(systemName:"bookmark").frame(width:42,height:34) }.accessibilityLabel("Save recipe")
+                } label: {
+                    Image(systemName: "bookmark").frame(width: 42, height: 34)
+                }.accessibilityLabel("Save recipe")
             }.padding(.horizontal, 12)
             if section == .looks {
                 ProfileStrip(store: studio.profiles, source: nil, recipe: $studio.recipe)
             } else {
                 if section == .hsl {
-                    HStack(spacing:8) {
-                        ForEach(0..<6,id:\.self) { i in
-                            let colors:[Color] = [.red,.yellow,.green,.cyan,.blue,Color(uiColor:.magenta)]
-                            Button { channel = i } label: {
+                    HStack(spacing: 8) {
+                        ForEach(0..<6, id: \.self) { i in
+                            let colors: [Color] = [
+                                .red, .yellow, .green, .cyan, .blue, Color(uiColor: .magenta),
+                            ]
+                            Button {
+                                channel = i
+                            } label: {
                                 Circle().fill(colors[i]).padding(4)
-                                    .overlay(Circle().stroke(channel == i ? Color.white:.clear,lineWidth:2)).frame(width:28,height:28)
-                            }.accessibilityLabel(["Red","Yellow","Green","Cyan","Blue","Magenta"][i])
-                            .accessibilityAddTraits(channel == i ? .isSelected:[])
+                                    .overlay(
+                                        Circle().stroke(channel == i ? Color.white : .clear, lineWidth: 2)
+                                    ).frame(width: 28, height: 28)
+                            }.accessibilityLabel(["Red", "Yellow", "Green", "Cyan", "Blue", "Magenta"][i])
+                                .accessibilityAddTraits(channel == i ? .isSelected : [])
                         }
                     }
                 } else {
-                Picker("Channel", selection: $channel) {
-                    ForEach(section.channels.indices, id: \.self) { i in Text(section.channels[i]).tag(i) }
-                }.pickerStyle(.segmented)
+                    Picker("Channel", selection: $channel) {
+                        ForEach(section.channels.indices, id: \.self) { i in Text(section.channels[i]).tag(i)
+                        }
+                    }.pickerStyle(.segmented)
                 }
                 if section.rows.indices.contains(channel) {
                     let keys = section.rows[channel]
                     Group {
                         switch section {
-                        case .curves: CurvePad(low:binding(keys[0]),mid:binding(keys[1]),high:binding(keys[2]))
+                        case .curves:
+                            CurvePad(low: binding(keys[0]), mid: binding(keys[1]), high: binding(keys[2]))
                         case .wheels: WheelPad(x: binding(keys[0]), y: binding(keys[1]))
                         default:
                             VStack(spacing: 2) {
@@ -132,8 +148,8 @@ struct GradePanel: View {
                 }
             }
         }.font(.caption).padding(.horizontal, 8).background(Color.charcoal)
-            .cameraFeedback(trigger:section)
-            .cameraFeedback(trigger:channel)
+            .cameraFeedback(trigger: section)
+            .cameraFeedback(trigger: channel)
             .alert("Save recipe", isPresented: $naming) {
                 TextField("Name", text: $name)
                 Button("Cancel", role: .cancel) {}
@@ -148,54 +164,65 @@ struct GradePanel: View {
             }
     }
 }
-private struct CurvePad:View {
-    @Binding var low:Double
-    @Binding var mid:Double
-    @Binding var high:Double
-    @State private var selected:Int?
-    private func value(_ x:Double) -> Double {
-        let segment = x < 0.5 ? 0.0:1.0
-        let local = 2*x-segment
-        let base = x + 0.5*(segment == 0 ? low:high)*local*(1-local)
-        return base + mid*base*(1-base)
+private struct CurvePad: View {
+    @Binding var low: Double
+    @Binding var mid: Double
+    @Binding var high: Double
+    @State private var selected: Int?
+    private func value(_ x: Double) -> Double {
+        let segment = x < 0.5 ? 0.0 : 1.0
+        let local = 2 * x - segment
+        let base = x + 0.5 * (segment == 0 ? low : high) * local * (1 - local)
+        return base + mid * base * (1 - base)
     }
-    private func move(_ point:Int,to y:Double) {
-        if point == 2 { mid = min(1,max(-1,4*(y-0.5))); return }
+    private func move(_ point: Int, to y: Double) {
+        if point == 2 {
+            mid = min(1, max(-1, 4 * (y - 0.5)))
+            return
+        }
         // Invert the master bend before setting either local midpoint.
-        let root = sqrt(max(0,(1+mid)*(1+mid)-4*mid*y))
-        let base = 2*y/max(0.000001,1+mid+root)
-        let amount = min(1,max(-1,(base-Double(point)/4)*8))
+        let root = sqrt(max(0, (1 + mid) * (1 + mid) - 4 * mid * y))
+        let base = 2 * y / max(0.000001, 1 + mid + root)
+        let amount = min(1, max(-1, (base - Double(point) / 4) * 8))
         if point == 1 { low = amount } else { high = amount }
     }
-    var body:some View {
+    var body: some View {
         GeometryReader { geometry in
-            let w = geometry.size.width, h = geometry.size.height
+            let w = geometry.size.width
+            let h = geometry.size.height
             ZStack {
                 Path { path in
                     for index in 1...3 {
-                        let x = CGFloat(index)/4
-                        path.move(to:.init(x:w*x,y:0)); path.addLine(to:.init(x:w*x,y:h))
-                        path.move(to:.init(x:0,y:h*x)); path.addLine(to:.init(x:w,y:h*x))
+                        let x = CGFloat(index) / 4
+                        path.move(to: .init(x: w * x, y: 0))
+                        path.addLine(to: .init(x: w * x, y: h))
+                        path.move(to: .init(x: 0, y: h * x))
+                        path.addLine(to: .init(x: w, y: h * x))
                     }
                 }.stroke(.white.opacity(0.15))
                 Path { path in
-                    path.move(to:.init(x:0,y:h))
+                    path.move(to: .init(x: 0, y: h))
                     for index in 1...80 {
-                        let x = Double(index)/80
-                        path.addLine(to:.init(x:w*x,y:h*(1-value(x))))
+                        let x = Double(index) / 80
+                        path.addLine(to: .init(x: w * x, y: h * (1 - value(x))))
                     }
-                }.stroke(Color.signal,lineWidth:2)
-                ForEach(1...3,id:\.self) { index in
-                    let x = Double(index)/4
-                    Circle().fill(.white).frame(width:13).position(x:w*x,y:h*(1-value(x)))
-                        .accessibilityLabel(["Shadows","Midpoint","Highlights"][index-1])
-                        .accessibilityAdjustableAction { direction in move(index,to:min(1,max(0,value(x)+(direction == .increment ? 0.02 : -0.02)))) }
+                }.stroke(Color.signal, lineWidth: 2)
+                ForEach(1...3, id: \.self) { index in
+                    let x = Double(index) / 4
+                    Circle().fill(.white).frame(width: 13).position(x: w * x, y: h * (1 - value(x)))
+                        .accessibilityLabel(["Shadows", "Midpoint", "Highlights"][index - 1])
+                        .accessibilityAdjustableAction { direction in
+                            move(
+                                index, to: min(1, max(0, value(x) + (direction == .increment ? 0.02 : -0.02)))
+                            )
+                        }
                 }
-            }.contentShape(Rectangle()).highPriorityGesture(DragGesture(minimumDistance:0).onChanged { event in
-                let index = selected ?? min(3,max(1,Int((4*event.location.x/w).rounded())))
-                selected = index
-                move(index,to:min(1,max(0,1-event.location.y/h)))
-            }.onEnded { _ in selected = nil })
+            }.contentShape(Rectangle()).highPriorityGesture(
+                DragGesture(minimumDistance: 0).onChanged { event in
+                    let index = selected ?? min(3, max(1, Int((4 * event.location.x / w).rounded())))
+                    selected = index
+                    move(index, to: min(1, max(0, 1 - event.location.y / h)))
+                }.onEnded { _ in selected = nil })
         }.padding(8)
     }
 }

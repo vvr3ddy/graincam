@@ -1,6 +1,5 @@
 import SwiftUI
 
-
 extension Color {
     static let signal = Color(red: 0.54, green: 0.84, blue: 1)
     static let charcoal = Color(white: 0.075)
@@ -40,4 +39,3 @@ struct Icon: View {
         }
     }
 }
-

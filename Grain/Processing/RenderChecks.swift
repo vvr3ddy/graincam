@@ -25,23 +25,25 @@
             reloaded.delete(custom)
             precondition(reloaded.profiles(in: "Custom") == [duplicate])
             let swatches = SwatchRenderer.shared
-        let first = await swatches.render(nil, profile:custom)
-        let again = await swatches.render(nil, profile:custom)
-        precondition(first != nil && first === again)
-        custom[.exposure] = 1
-        let edited = await swatches.render(nil, profile:custom)
-        precondition(edited != nil && first !== edited)
-        let neutral = FilterProfile(id:"identity",family:"Checks",name:"Identity",values:[:])
+            let first = await swatches.render(nil, profile: custom)
+            let again = await swatches.render(nil, profile: custom)
+            precondition(first != nil && first === again)
+            custom[.exposure] = 1
+            let edited = await swatches.render(nil, profile: custom)
+            precondition(edited != nil && first !== edited)
+            let neutral = FilterProfile(id: "identity", family: "Checks", name: "Identity", values: [:])
             var limits = Limits()
             limits.cropLimit = 2.8
-            precondition(limits.usesCrop && limits.presets == [1,2])
+            precondition(limits.usesCrop && limits.presets == [1, 2])
             limits.zoom = 1...8
-            limits.stops = [2,5,10]
-            precondition(!limits.usesCrop && limits.presets == [1,2,5])
+            limits.stops = [2, 5, 10]
+            precondition(!limits.usesCrop && limits.presets == [1, 2, 5])
             let original = ColourGradeConfiguration(profile: neutral)
             var cropped = original
             cropped.crop = 2
-            precondition(cropped.bounds(CGSize(width:4000,height:3000)) == CGRect(x:1000,y:750,width:2000,height:1500))
+            precondition(
+                cropped.bounds(CGSize(width: 4000, height: 3000))
+                    == CGRect(x: 1000, y: 750, width: 2000, height: 1500))
             let source = CIImage(
                 color: CIColor(red: 0.72, green: 0.42, blue: 0.27, colorSpace: Engine.space)!
             ).cropped(to: CGRect(x: 0, y: 0, width: 192, height: 256))
@@ -58,46 +60,50 @@
             let identity = pixel(Engine.render(source, original))
             precondition(zip(reference, identity).allSatisfy { abs(Int($0) - Int($1)) <= 1 })
             precondition(Engine.uniforms(neutral).count == 15 && Engine.grain != nil)
-            func gray(_ level:CGFloat, _ key:Parameter, _ amount:Double) -> Int {
-                let input = CIImage(color:CIColor(red:level,green:level,blue:level,colorSpace:Engine.space)!)
-                    .cropped(to:source.extent)
+            func gray(_ level: CGFloat, _ key: Parameter, _ amount: Double) -> Int {
+                let input = CIImage(
+                    color: CIColor(red: level, green: level, blue: level, colorSpace: Engine.space)!
+                )
+                .cropped(to: source.extent)
                 var test = original
                 test.profile[key] = amount
-                return Int(pixel(Engine.render(input,test))[0])
+                return Int(pixel(Engine.render(input, test))[0])
             }
             // Halving a display code of 0.5 yields 0.25 in sRGB, unlike a linear-light pass.
-            let half = gray(0.5,.exposure,-1)
-            precondition(abs(half-64) <= 1)
-            precondition(gray(0.1,.black,0.5) < gray(0.1,.black,0))
-            precondition(gray(0.9,.black,1) == gray(0.9,.black,0))
-            precondition(gray(0.1,.white,1) == gray(0.1,.white,0))
-            precondition(gray(0.9,.white,0.5) < gray(0.9,.white,0))
-            precondition(gray(0,.fade,1) > 0 && gray(0.85,.fade,1) == gray(0.85,.fade,0))
-            precondition(gray(0.25,.masterLow,1) > gray(0.25,.masterLow,0))
-            precondition(gray(0.75,.masterLow,1) == gray(0.75,.masterLow,0))
-            precondition(gray(0.75,.redHigh,1) > gray(0.75,.redHigh,0))
+            let half = gray(0.5, .exposure, -1)
+            precondition(abs(half - 64) <= 1)
+            precondition(gray(0.1, .black, 0.5) < gray(0.1, .black, 0))
+            precondition(gray(0.9, .black, 1) == gray(0.9, .black, 0))
+            precondition(gray(0.1, .white, 1) == gray(0.1, .white, 0))
+            precondition(gray(0.9, .white, 0.5) < gray(0.9, .white, 0))
+            precondition(gray(0, .fade, 1) > 0 && gray(0.85, .fade, 1) == gray(0.85, .fade, 0))
+            precondition(gray(0.25, .masterLow, 1) > gray(0.25, .masterLow, 0))
+            precondition(gray(0.75, .masterLow, 1) == gray(0.75, .masterLow, 0))
+            precondition(gray(0.75, .redHigh, 1) > gray(0.75, .redHigh, 0))
             var test = original
             test.turns = -1
             test.crop = 0
-            precondition(Engine.render(source,test)?.extent.size == CGSize(width:256,height:192))
+            precondition(Engine.render(source, test)?.extent.size == CGSize(width: 256, height: 192))
             test = original
             test.profile[.grain] = 1
             test.profile[.grainSize] = 0.6
             test.profile[.grainColour] = 1
             test.profile[.grainSeed] = 0.25
-            let texture = pixel(Engine.render(source,test))
-            precondition(texture == pixel(Engine.render(source,test)))
+            let texture = pixel(Engine.render(source, test))
+            precondition(texture == pixel(Engine.render(source, test)))
             test.profile[.grainSeed] = 0.75
-            precondition(texture != pixel(Engine.render(source,test)))
+            precondition(texture != pixel(Engine.render(source, test)))
             test.mono = true
             test.profile[.redGain] = 0.7
-            for strength in [-1.0,0.5,1.5] {
+            for strength in [-1.0, 0.5, 1.5] {
                 test.strength = strength
-                let mono = pixel(Engine.render(source,test))
+                let mono = pixel(Engine.render(source, test))
                 precondition(mono[0] == mono[1] && mono[1] == mono[2])
             }
-            precondition(Composition.sensorPoint(x:0.25,y:0.2,front:true,angle:0) == CGPoint(x:0.75,y:0.2))
-            precondition(Composition.sensorPoint(x:0.25,y:0.2,front:true,angle:270) == CGPoint(x:0.8,y:0.75))
+            precondition(
+                Composition.sensorPoint(x: 0.25, y: 0.2, front: true, angle: 0) == CGPoint(x: 0.75, y: 0.2))
+            precondition(
+                Composition.sensorPoint(x: 0.25, y: 0.2, front: true, angle: 270) == CGPoint(x: 0.8, y: 0.75))
             print("GRAIN_TONE_PASS halfGray=\(half) deterministic=1 mono=1")
             var grade = original
             grade.profile[.greenRed] = 0.25

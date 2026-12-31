@@ -1,4 +1,3 @@
-
 import CoreImage
 import Foundation
 import simd
@@ -98,9 +97,7 @@ enum FilmCube: String, Codable, CaseIterable {
 
                     // Perceptual luminance approximation.
                     let luminance =
-                        red * 0.2126 +
-                        green * 0.7152 +
-                        blue * 0.0722
+                        red * 0.2126 + green * 0.7152 + blue * 0.0722
 
                     // Independent shadow and highlight weighting.
                     let shadowWeight =
@@ -110,8 +107,7 @@ enum FilmCube: String, Codable, CaseIterable {
                         smoothstep(0.28, 0.92, luminance)
 
                     let split =
-                        look.shadowSplit * shadowWeight +
-                        look.highlightSplit * highlightWeight
+                        look.shadowSplit * shadowWeight + look.highlightSplit * highlightWeight
 
                     // Red/cyan tonal separation.
                     var r = red * (1 + split)
@@ -123,8 +119,7 @@ enum FilmCube: String, Codable, CaseIterable {
                         green - max(red, blue)
 
                     let foliageMask =
-                        smoothstep(0.015, 0.18, greenDominance) *
-                        smoothstep(0.08, 0.35, green)
+                        smoothstep(0.015, 0.18, greenDominance) * smoothstep(0.08, 0.35, green)
 
                     // Adjust green-region saturation around luminance
                     // instead of independently pushing the green channel.
@@ -157,7 +152,7 @@ enum FilmCube: String, Codable, CaseIterable {
         let amount = min(1, max(0, strength))
 
         guard amount > 0,
-              let data = Self.tables[self]
+            let data = Self.tables[self]
         else {
             return image
         }
@@ -166,7 +161,7 @@ enum FilmCube: String, Codable, CaseIterable {
             "CIColorCube",
             parameters: [
                 "inputCubeDimension": Self.dimension,
-                "inputCubeData": data
+                "inputCubeData": data,
             ]
         )
 
@@ -178,7 +173,7 @@ enum FilmCube: String, Codable, CaseIterable {
             "CIDissolveTransition",
             parameters: [
                 "inputTargetImage": transformed,
-                "inputTime": amount
+                "inputTime": amount,
             ]
         )
     }

@@ -77,13 +77,18 @@ extension Camera {
         let f = d.activeFormat
         let devices = Self.lenses()
         l.front = d.position == .front
-        l.opposite = devices.first { $0.position != d.position && $0.deviceType == .builtInWideAngleCamera }?.uniqueID ?? devices.first { $0.position != d.position }?.uniqueID
-        l.lenses = Dictionary(uniqueKeysWithValues:devices.map {
-            let kind = $0.isVirtualDevice ? "Auto" : "Physical"
-            return ($0.uniqueID,kind + " · " + $0.localizedName)
-        })
+        l.opposite =
+            devices.first { $0.position != d.position && $0.deviceType == .builtInWideAngleCamera }?.uniqueID
+            ?? devices.first { $0.position != d.position }?.uniqueID
+        l.lenses = Dictionary(
+            uniqueKeysWithValues: devices.map {
+                let kind = $0.isVirtualDevice ? "Auto" : "Physical"
+                return ($0.uniqueID, kind + " · " + $0.localizedName)
+            })
         l.multiplier = d.displayVideoZoomFactorMultiplier
-        l.stops = d.virtualDeviceSwitchOverVideoZoomFactors.map(\.doubleValue) + f.secondaryNativeResolutionZoomFactors.map { Double($0) }
+        l.stops =
+            d.virtualDeviceSwitchOverVideoZoomFactors.map(\.doubleValue)
+            + f.secondaryNativeResolutionZoomFactors.map { Double($0) }
         if d.isExposureModeSupported(.custom) && d.isExposureModeSupported(.continuousAutoExposure) {
             l.iso = Double(f.minISO)...Double(f.maxISO)
             l.time = f.minExposureDuration.seconds...f.maxExposureDuration.seconds
@@ -94,11 +99,13 @@ extension Camera {
         l.zoom = d.minAvailableVideoZoomFactor...d.maxAvailableVideoZoomFactor
         // Preserve at least 1080 pixels on the short edge before any aspect crop.
         let dimensions = photo.maxPhotoDimensions
-        l.cropLimit = min(4,max(1,Double(min(dimensions.width,dimensions.height))/1080))
+        l.cropLimit = min(4, max(1, Double(min(dimensions.width, dimensions.height)) / 1080))
         l.canFocus = d.isFocusModeSupported(.continuousAutoFocus)
         l.focusPoint = d.isFocusPointOfInterestSupported && l.canFocus
-        l.exposurePoint = d.isExposurePointOfInterestSupported && d.isExposureModeSupported(.continuousAutoExposure)
-        l.canHoldExposure = d.isExposureModeSupported(.locked) && d.isExposureModeSupported(.continuousAutoExposure)
+        l.exposurePoint =
+            d.isExposurePointOfInterestSupported && d.isExposureModeSupported(.continuousAutoExposure)
+        l.canHoldExposure =
+            d.isExposureModeSupported(.locked) && d.isExposureModeSupported(.continuousAutoExposure)
         l.manualFocus =
             d.isLockingFocusWithCustomLensPositionSupported && d.isFocusModeSupported(.continuousAutoFocus)
         l.balance =
@@ -145,9 +152,9 @@ extension Camera {
             defer { d.unlockForConfiguration() }
             let f = d.activeFormat
             if v.zoom != current.zoom {
-                let target = max(d.minAvailableVideoZoomFactor,min(d.maxAvailableVideoZoomFactor,v.zoom))
+                let target = max(d.minAvailableVideoZoomFactor, min(d.maxAvailableVideoZoomFactor, v.zoom))
                 if d.isRampingVideoZoom { d.cancelVideoZoomRamp() }
-                d.ramp(toVideoZoomFactor:target,withRate:8)
+                d.ramp(toVideoZoomFactor: target, withRate: 8)
             }
             if let point, !v.locked {
                 if d.isFocusPointOfInterestSupported && !v.manualFocus { d.focusPointOfInterest = point }
@@ -159,8 +166,12 @@ extension Camera {
                 d.focusMode = .locked
             } else if !v.locked {
                 if v.manualFocus && d.isLockingFocusWithCustomLensPositionSupported {
-                    if !current.manualFocus || current.focus != v.focus { d.setFocusModeLocked(lensPosition:Float(v.focus)) }
-                } else if d.isFocusModeSupported(.continuousAutoFocus) && (point != nil || current.manualFocus || current.locked) {
+                    if !current.manualFocus || current.focus != v.focus {
+                        d.setFocusModeLocked(lensPosition: Float(v.focus))
+                    }
+                } else if d.isFocusModeSupported(.continuousAutoFocus)
+                    && (point != nil || current.manualFocus || current.locked)
+                {
                     d.focusMode = .continuousAutoFocus
                 }
             }
@@ -171,10 +182,16 @@ extension Camera {
             } else if !hold {
                 if v.manual && d.isExposureModeSupported(.custom) {
                     if !current.manual || v.iso != current.iso || v.time != current.time {
-                        let t = max(f.minExposureDuration,min(f.maxExposureDuration,CMTime(seconds:v.time,preferredTimescale:1_000_000_000)))
-                        d.setExposureModeCustom(duration:t,iso:max(f.minISO,min(f.maxISO,Float(v.iso))))
+                        let t = max(
+                            f.minExposureDuration,
+                            min(
+                                f.maxExposureDuration,
+                                CMTime(seconds: v.time, preferredTimescale: 1_000_000_000)))
+                        d.setExposureModeCustom(duration: t, iso: max(f.minISO, min(f.maxISO, Float(v.iso))))
                     }
-                } else if d.isExposureModeSupported(.continuousAutoExposure) && ((point != nil && !focusOnly) || current.manual || held) {
+                } else if d.isExposureModeSupported(.continuousAutoExposure)
+                    && ((point != nil && !focusOnly) || current.manual || held)
+                {
                     d.exposureMode = .continuousAutoExposure
                 }
             }
@@ -182,7 +199,9 @@ extension Camera {
                 d.setExposureTargetBias(
                     max(d.minExposureTargetBias, min(d.maxExposureTargetBias, Float(v.bias))))
             }
-            if v.balanced && d.isLockingWhiteBalanceWithCustomDeviceGainsSupported && (!current.balanced || v.kelvin != current.kelvin || v.tint != current.tint) {
+            if v.balanced && d.isLockingWhiteBalanceWithCustomDeviceGainsSupported
+                && (!current.balanced || v.kelvin != current.kelvin || v.tint != current.tint)
+            {
                 let g = d.deviceWhiteBalanceGains(
                     for: .init(temperature: Float(v.kelvin), tint: Float(v.tint)))
                 func clamp(_ n: Float) -> Float { max(1, min(d.maxWhiteBalanceGain, n)) }
@@ -190,7 +209,9 @@ extension Camera {
                     with: .init(
                         redGain: clamp(g.redGain), greenGain: clamp(g.greenGain), blueGain: clamp(g.blueGain))
                 )
-            } else if !v.balanced && current.balanced && d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+            } else if !v.balanced && current.balanced
+                && d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance)
+            {
                 d.whiteBalanceMode = .continuousAutoWhiteBalance
             }
             current = v
@@ -204,9 +225,12 @@ struct ProPanel: View {
         let v = studio.controls
         ScrollView {
             VStack(spacing: 10) {
-                Text([studio.readings.iso,studio.readings.shutter,studio.readings.bias].joined(separator:"   ")).monospacedDigit()
+                Text(
+                    [studio.readings.iso, studio.readings.shutter, studio.readings.bias].joined(
+                        separator: "   ")
+                ).monospacedDigit()
                 HStack {
-                    Histogram(bins:studio.bins).frame(height:36)
+                    Histogram(bins: studio.bins).frame(height: 36)
                     if Engine.guides != nil {
                         Toggle("Zebra", isOn: $studio.zebra)
                         Toggle("Peaking", isOn: $studio.peaking)
@@ -217,7 +241,10 @@ struct ProPanel: View {
                 }
                 if !v.locked {
                     if let iso = l.iso, let time = l.time, !v.holdExposure {
-                        Toggle("Manual exposure", isOn: $studio.controls.manual)
+                        Toggle(
+                            "Manual exposure",
+                            isOn: Binding(
+                                get: { studio.controls.manual }, set: { studio.setManualExposure($0) }))
                         if v.manual {
                             dial("ISO", $studio.controls.iso, iso)
                             dial(
@@ -227,7 +254,9 @@ struct ProPanel: View {
                                 display: String(format: "%.5f", v.time))
                         }
                     }
-                    if let bias = l.bias, !v.manual, !v.holdExposure { dial("EV", $studio.controls.bias, bias) }
+                    if let bias = l.bias, !v.manual, !v.holdExposure {
+                        dial("EV", $studio.controls.bias, bias)
+                    }
                     if l.manualFocus {
                         Toggle("Manual focus", isOn: $studio.controls.manualFocus)
                         if v.manualFocus { dial("Focus", $studio.controls.focus, 0...1) }
@@ -241,7 +270,9 @@ struct ProPanel: View {
                     }
                 }
                 if l.adjustmentRange.upperBound > l.adjustmentRange.lowerBound {
-                    dial(l.usesCrop ? "Crop zoom":"Zoom",Binding(get:{studio.zoom},set:{studio.zoom = $0}),l.adjustmentRange)
+                    dial(
+                        l.usesCrop ? "Crop zoom" : "Zoom",
+                        Binding(get: { studio.zoom }, set: { studio.zoom = $0 }), l.adjustmentRange)
                 }
             }.padding()
         }.font(.caption)
@@ -257,19 +288,19 @@ func dial(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double
     }
 }
 struct Histogram: View {
-    let bins:[Int]
-    var body:some View {
-                    Canvas { context, size in
-                        
-                        let maximum = Double(max(1, bins.max() ?? 1))
-                        let width = size.width / 64
-                        for (index, count) in bins.enumerated() {
-                            let height = size.height * sqrt(Double(count) / maximum)
-                            let bar = CGRect(
-                                x: CGFloat(index) * width, y: size.height - height, width: width,
-                                height: height)
-                            context.fill(Path(bar), with: .color(.white))
-                        }
-                    }.accessibilityLabel("Luminance histogram")
+    let bins: [Int]
+    var body: some View {
+        Canvas { context, size in
+
+            let maximum = Double(max(1, bins.max() ?? 1))
+            let width = size.width / 64
+            for (index, count) in bins.enumerated() {
+                let height = size.height * sqrt(Double(count) / maximum)
+                let bar = CGRect(
+                    x: CGFloat(index) * width, y: size.height - height, width: width,
+                    height: height)
+                context.fill(Path(bar), with: .color(.white))
+            }
+        }.accessibilityLabel("Luminance histogram")
     }
 }

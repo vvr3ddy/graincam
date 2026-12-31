@@ -48,18 +48,18 @@ struct Preferences: View {
                     }
                 }
                 Section("Finder information") {
-                    Toggle("ISO",isOn:$showISO)
-                    Toggle("Shutter speed",isOn:$showTime)
-                    Toggle("Exposure compensation",isOn:$showEV)
-                    Toggle("Equivalent focal length",isOn:$showFocal)
-                    Toggle("White balance",isOn:$showWB)
-                    Toggle("Histogram",isOn:$showHistogram)
+                    Toggle("ISO", isOn: $showISO)
+                    Toggle("Shutter speed", isOn: $showTime)
+                    Toggle("Exposure compensation", isOn: $showEV)
+                    Toggle("Equivalent focal length", isOn: $showFocal)
+                    Toggle("White balance", isOn: $showWB)
+                    Toggle("Histogram", isOn: $showHistogram)
                 }
                 Section("Camera") {
                     if studio.limits.heif { Toggle("HEIF original", isOn: $heif) }
                     Toggle("Thirds grid", isOn: $grid)
                     Toggle("Horizon", isOn: $level)
-                    Toggle("Movie audio",isOn:$movieAudio).disabled(studio.recording)
+                    Toggle("Movie audio", isOn: $movieAudio).disabled(studio.recording)
                     Toggle("Haptics", isOn: $haptics)
                     if studio.limits.sound { Toggle("Silent shutter", isOn: $silent) }
                     Toggle("Geotag photos", isOn: $geotag)
@@ -79,7 +79,9 @@ struct Preferences: View {
                         "Independent creative interpretations. Camera and film names describe inspiration. Grain is unaffiliated with those manufacturers."
                     )
                 }
-            }.navigationTitle("Settings").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
+            }.navigationTitle("Settings").navigationBarTitleDisplayMode(.inline).toolbar {
+                Button("Done") { dismiss() }
+            }
         }
     }
 }

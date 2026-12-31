@@ -40,10 +40,11 @@ actor PhotoLibrary {
         try JSONDecoder().decode(Shot.self, from: Data(contentsOf: url))
     }
     func movieFiles() throws -> [URL] {
-        let urls = try FileManager.default.contentsOfDirectory(at:.documentsDirectory,includingPropertiesForKeys:[.creationDateKey])
+        let urls = try FileManager.default.contentsOfDirectory(
+            at: .documentsDirectory, includingPropertiesForKeys: [.creationDateKey])
         return urls.filter { $0.pathExtension == "mov" }.sorted {
-            ((try? $0.resourceValues(forKeys:[.creationDateKey]).creationDate) ?? .distantPast) >
-            ((try? $1.resourceValues(forKeys:[.creationDateKey]).creationDate) ?? .distantPast)
+            ((try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast)
+                > ((try? $1.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast)
         }
     }
     func list() throws -> [Shot] {
@@ -169,7 +170,8 @@ actor PhotoLibrary {
         try await PHPhotoLibrary.shared().performChanges {
             for url in urls {
                 let request = PHAssetCreationRequest.forAsset()
-                request.addResource(with: url.pathExtension == "mov" ? .video : .photo, fileURL: url, options: nil)
+                request.addResource(
+                    with: url.pathExtension == "mov" ? .video : .photo, fileURL: url, options: nil)
             }
         }
     }

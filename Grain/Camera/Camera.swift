@@ -48,7 +48,10 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
             self, selector: #selector(pressure), name: UIApplication.didReceiveMemoryWarningNotification,
             object: nil)
     }
-    @objc func pressure() { Engine.context.clearCaches(); Task { await SwatchRenderer.shared.purge() } }
+    @objc func pressure() {
+        Engine.context.clearCaches()
+        Task { await SwatchRenderer.shared.purge() }
+    }
     @objc func changed(_ note: Notification) {
         let interrupted = note.name == AVCaptureSession.wasInterruptedNotification
         queue.async { [self] in
@@ -135,7 +138,9 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
     /// Mirror only the selfie finder. Still files and recordings stay unmirrored.
     func orient(_ angle: CGFloat = 0) {
         for output in [video as AVCaptureOutput, photo] {
-            guard let link = output.connection(with:.video),link.isVideoRotationAngleSupported(angle) else { continue }
+            guard let link = output.connection(with: .video), link.isVideoRotationAngleSupported(angle) else {
+                continue
+            }
             link.videoRotationAngle = angle
             if link.isVideoMirroringSupported {
                 link.automaticallyAdjustsVideoMirroring = false

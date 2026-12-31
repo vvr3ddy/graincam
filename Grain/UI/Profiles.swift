@@ -7,10 +7,11 @@ actor SwatchRenderer {
     static let shared = SwatchRenderer()
     private let cache = NSCache<NSData, CGImage>()
     private lazy var reference: CIImage? = {
-        guard let url = Bundle.main.url(forResource:"Reference",withExtension:"jpg"),
-              let image = CIImage(contentsOf:url) else { return nil }
-        let scale = 216/image.extent.width
-        return image.transformed(by:.init(scaleX:scale,y:scale))
+        guard let url = Bundle.main.url(forResource: "Reference", withExtension: "jpg"),
+            let image = CIImage(contentsOf: url)
+        else { return nil }
+        let scale = 216 / image.extent.width
+        return image.transformed(by: .init(scaleX: scale, y: scale))
     }()
     init() {
         cache.totalCostLimit = 12 * 1024 * 1024
@@ -22,11 +23,13 @@ actor SwatchRenderer {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         guard let key = try? encoder.encode(profile) as NSData else { return nil }
-        if source == nil, let image = cache.object(forKey:key) { return image }
-        guard let input = source.map({ CIImage(cgImage:$0) }) ?? reference,
-              let image = Engine.render(input,ColourGradeConfiguration(profile:profile,strength:profile.intensity ?? 1)),
-              let output = Engine.context.createCGImage(image,from:image.extent) else { return nil }
-        if source == nil { cache.setObject(output,forKey:key,cost:output.bytesPerRow*output.height) }
+        if source == nil, let image = cache.object(forKey: key) { return image }
+        guard let input = source.map({ CIImage(cgImage: $0) }) ?? reference,
+            let image = Engine.render(
+                input, ColourGradeConfiguration(profile: profile, strength: profile.intensity ?? 1)),
+            let output = Engine.context.createCGImage(image, from: image.extent)
+        else { return nil }
+        if source == nil { cache.setObject(output, forKey: key, cost: output.bytesPerRow * output.height) }
         return output
     }
 }
@@ -36,9 +39,9 @@ private struct Swatch: View {
     @State private var output: CGImage?
     var body: some View {
         Color.black.overlay {
-            if let output { Image(decorative:output,scale:1).resizable().scaledToFill() }
-        }.clipped().task(id:profile, priority:.utility) {
-            let result = await SwatchRenderer.shared.render(source,profile:profile)
+            if let output { Image(decorative: output, scale: 1).resizable().scaledToFill() }
+        }.clipped().task(id: profile, priority: .utility) {
+            let result = await SwatchRenderer.shared.render(source, profile: profile)
             if !Task.isCancelled { output = result }
         }.id(source.map(ObjectIdentifier.init))
     }
@@ -82,14 +85,14 @@ struct ProfileStrip: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 3) {
                                 Swatch(source: source, profile: profile).frame(width: 76, height: 44)
-                                    .clipShape(RoundedRectangle(cornerRadius:6))
+                                    .clipShape(RoundedRectangle(cornerRadius: 6))
                                     .overlay(
-                                        RoundedRectangle(cornerRadius:6).strokeBorder(
+                                        RoundedRectangle(cornerRadius: 6).strokeBorder(
                                             profile.id == recipe.profile.id ? Color.signal : .clear,
                                             lineWidth: 2))
                                 Text(profile.name).lineLimit(1).minimumScaleFactor(0.6)
                             }.frame(width: 76).foregroundStyle(.primary)
-                        }.accessibilityAddTraits(profile.id == recipe.profile.id ? .isSelected:[])
+                        }.accessibilityAddTraits(profile.id == recipe.profile.id ? .isSelected : [])
                     }
                 }.padding(.horizontal)
             }.frame(height: 62).id(group)
@@ -137,8 +140,9 @@ private struct ProfileForm: View {
     let save: (FilterProfile) -> Void
     var body: some View {
         NavigationStack {
-            VStack {
-                Swatch(source: source, profile: profile).id(profile).frame(height: 170)
+            HStack {
+                Swatch(source: source, profile: profile).id(profile).aspectRatio(1.5, contentMode: .fit)
+                    .frame(maxWidth: 240)
                 Form {
                     TextField("Profile name", text: $profile.name)
                     ForEach(Parameter.allCases, id: \.self) { key in

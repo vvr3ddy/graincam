@@ -39,28 +39,30 @@ struct Editor: View {
                     }
                 }.task(id: draft) { await update() }
                 ScrollView {
-                HStack {
-                    Button(comparing ? "After" : "Before") { comparing.toggle() }
-                    Spacer()
-                    Button("Reset") { draft = shot.capture }
-                    Icon("Rotate", "rotate.right") { draft.turns = (draft.turns + 1) % 4 }
-                    Menu("Crop") {
-                        ForEach([0.0, 1, 2.0 / 3, 3.0 / 2, 9.0 / 16, 16.0 / 9], id: \.self) { ratio in
-                            Button(aspectName(ratio)) { draft.aspect = ratio }
+                    HStack {
+                        Button(comparing ? "After" : "Before") { comparing.toggle() }
+                        Spacer()
+                        Button("Reset") { draft = shot.capture }
+                        Icon("Rotate", "rotate.right") { draft.turns = (draft.turns + 1) % 4 }
+                        Menu("Crop") {
+                            ForEach([0.0, 1, 2.0 / 3, 3.0 / 2, 9.0 / 16, 16.0 / 9], id: \.self) { ratio in
+                                Button(aspectName(ratio)) { draft.aspect = ratio }
+                            }
+                        }
+                    }.padding(.horizontal)
+                    dial("Crop", $draft.crop, 1...4).padding(.horizontal)
+                    ProfileStrip(store: studio.profiles, source: sample, recipe: $draft)
+                    Picker("Adjustment", selection: $parameter) {
+                        ForEach(Parameter.allCases, id: \.self) { key in
+                            Text(key.rawValue.capitalized).tag(key)
                         }
                     }
-                }.padding(.horizontal)
-                dial("Crop", $draft.crop, 1...4).padding(.horizontal)
-                ProfileStrip(store: studio.profiles, source: sample, recipe: $draft)
-                Picker("Adjustment", selection: $parameter) {
-                    ForEach(Parameter.allCases, id: \.self) { key in Text(key.rawValue.capitalized).tag(key) }
-                }
-                dial(
-                    parameter.rawValue.capitalized,
-                    Binding(get: { draft.profile[parameter] }, set: { draft.profile[parameter] = $0 }),
-                    parameter.range
-                ).padding(.horizontal)
-                }.frame(maxWidth:360)
+                    dial(
+                        parameter.rawValue.capitalized,
+                        Binding(get: { draft.profile[parameter] }, set: { draft.profile[parameter] = $0 }),
+                        parameter.range
+                    ).padding(.horizontal)
+                }.frame(maxWidth: 360)
             }.font(.caption).disabled(saving)
                 .navigationTitle("Develop").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
