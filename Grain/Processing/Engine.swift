@@ -1,8 +1,13 @@
 import Foundation
+import Metal
 import CoreImage
 
 enum Parameter: String, CaseIterable, Codable {
     case exposure, contrast, saturation, temperature, tint, highlights, shadows, black, white, gamma, red, green, blue, hue, grain, vignette, fade, sharpness, bloom, rolloff
+    case redGain, greenGain, blueGain, redGreen, redBlue, greenRed, greenBlue, blueRed, blueGreen
+    case master, shadowX, shadowY, midX, midY, highX, highY
+    case redH, redS, redL, yellowH, yellowS, yellowL, greenH, greenS, greenL
+    case cyanH, cyanS, cyanL, blueH, blueS, blueL, magentaH, magentaS, magentaL
     var range: ClosedRange<Double> {
         switch self {
         case .exposure: -3...3
@@ -21,7 +26,7 @@ struct FilterProfile: Codable, Identifiable, Hashable {
         set { values[key.rawValue] = newValue }
     }
 }
-struct Recipe: Codable, Hashable {
+struct ColourGradeConfiguration: Codable, Hashable {
     var profile: FilterProfile
     var strength = 1.0
     var aspect = 0.0
@@ -38,44 +43,42 @@ struct Recipe: Codable, Hashable {
 }
 enum Engine {
     static let space = CGColorSpace(name: CGColorSpace.sRGB)!
-    static let context = CIContext(options: [.cacheIntermediates: false, .workingColorSpace: space, .outputColorSpace: space])
-    static let dimension = 33
-    static func table(_ p: FilterProfile) -> Data {
-        let gain = pow(2,p[.exposure])
-        let contrast = 1 + p[.contrast] * 0.8
-        let sat = 1 + p[.saturation]
-        let temp = p[.temperature]*0.16, tint = p[.tint]*0.12
-        let lo = p[.black]*0.12 + p[.fade]*0.15
-        let hi = 1 + p[.white]*0.15 - p[.fade]*0.07
-        let shadows = p[.shadows]*0.45, highlights = p[.highlights]*0.45
-        let power = exp2(-p[.gamma])
-        let roll = p[.rolloff]
-        let angle = p[.hue]*0.55
-        let c = cos(angle), s = sin(angle)
-        let red = p[.red], green = p[.green], blue = p[.blue]
-        func curve(_ x: Double, _ bend: Double) -> Float {
-            var y = pow(max(0,(x * gain - 0.42)*contrast + 0.42),power)
-            let t = min(1,y)
-            y += 4*t*(1-t)*(bend*0.12 + shadows*(1-t)*(1-t) + highlights*t*t)
-            if y > 0.72 { y = 0.72 + (y-0.72)/(1+roll*4*(y-0.72)) }
-            return Float(min(1,max(0,lo+(hi-lo)*y)))
+    static let device = MTLCreateSystemDefaultDevice()
+    static let context: CIContext = {
+        let options: [CIContextOption:Any] = [.cacheIntermediates:false,.workingColorSpace:space,.outputColorSpace:space]
+        if let device { return CIContext(mtlDevice:device,options:options) }
+        return CIContext(options:options)
+    }()
+    static let kernel: CIColorKernel? = {
+        guard let url = Bundle.main.url(forResource:"default",withExtension:"metallib"),
+              let data = try? Data(contentsOf:url) else { return nil }
+        return try? CIColorKernel(functionName:"grade",fromMetalLibraryData:data)
+    }()
+
+    /// Uniform layout matches Grade.metal. The same arguments drive live and still rendering.
+    static func uniforms(_ p: FilterProfile) -> [CIVector] {
+        func vector(_ x:Double,_ y:Double,_ z:Double,_ w:Double = 0) -> CIVector {
+            CIVector(x:x,y:y,z:z,w:w)
         }
-        let axis = (0..<dimension).map { Double($0)/Double(dimension-1) }
-        var cube = [Float]()
-        cube.reserveCapacity(dimension*dimension*dimension*4)
-        for b in axis { for g in axis { for r in axis {
-            let y = 0.2126*r + 0.7152*g + 0.0722*b
-            let u = ((r-y)*c - (b-y)*s)*sat
-            let v = ((b-y)*c + (r-y)*s)*sat
-            let mid = y - (0.2126*u + 0.0722*v)/0.7152
-            cube.append(curve(y+u,red+temp*7+tint*3))
-            cube.append(curve(mid,green-tint*6))
-            cube.append(curve(y+v,blue-temp*7+tint*3))
-            cube.append(1)
-        }}}
-        return cube.withUnsafeBytes { Data($0) }
+        return [
+            vector(1+p[.redGain],p[.redGreen],p[.redBlue]),
+            vector(p[.greenRed],1+p[.greenGain],p[.greenBlue]),
+            vector(p[.blueRed],p[.blueGreen],1+p[.blueGain]),
+            vector(p[.exposure],p[.contrast],p[.saturation],p[.gamma]),
+            vector(p[.temperature]*0.64,p[.tint]*0.42,p[.hue]*0.1,p[.rolloff]),
+            vector(p[.shadows],p[.highlights],p[.black]*0.12+p[.fade]*0.15,1+p[.white]*0.15-p[.fade]*0.07),
+            vector(p[.red],p[.green],p[.blue],p[.master]),
+            vector(p[.shadowX],p[.shadowY],p[.midX],p[.midY]),
+            vector(p[.highX],p[.highY],0),
+            vector(p[.redH],p[.redS],p[.redL]),
+            vector(p[.yellowH],p[.yellowS],p[.yellowL]),
+            vector(p[.greenH],p[.greenS],p[.greenL]),
+            vector(p[.cyanH],p[.cyanS],p[.cyanL]),
+            vector(p[.blueH],p[.blueS],p[.blueL]),
+            vector(p[.magentaH],p[.magentaS],p[.magentaL])
+        ]
     }
-    static func render(_ source: CIImage, _ recipe: Recipe, cube: Data? = nil) -> CIImage {
+    static func render(_ source: CIImage, _ recipe: ColourGradeConfiguration, parameters: [CIVector]? = nil) -> CIImage {
         var image = source.oriented([.up,.right,.down,.left][recipe.turns%4])
         let rect = recipe.bounds(image.extent.size).offsetBy(dx:image.extent.minX,dy:image.extent.minY)
         image = image.cropped(to: rect)
@@ -85,7 +88,9 @@ enum Engine {
         guard a > 0 else { return image }
         let p = recipe.profile
         let scale = max(rect.width,rect.height)/1600
-        var out = image.applyingFilter("CIColorCube", parameters:["inputCubeDimension":dimension,"inputCubeData":cube ?? table(p)])
+        guard var out = kernel?.apply(extent:image.extent,arguments:[image] + (parameters ?? uniforms(p))) else {
+            preconditionFailure("Missing grade function in default.metallib")
+        }
         if p[.sharpness] > 0 { out = out.applyingFilter("CISharpenLuminance", parameters:["inputSharpness":p[.sharpness],"inputRadius":max(0.5,scale)]) }
         if p[.bloom] > 0 { out = out.clampedToExtent().applyingFilter("CIBloom", parameters:["inputRadius":scale*12,"inputIntensity":p[.bloom]]).cropped(to:rect) }
         if p[.vignette] > 0 { out = out.applyingFilter("CIVignette", parameters:["inputIntensity":p[.vignette]*2,"inputRadius":1.2]) }

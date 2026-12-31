@@ -1,17 +1,17 @@
 import SwiftUI
 import CoreImage
 
-/// Only visible cells request renders. Each cell caches its LUT across frames.
+/// Only visible cells request renders. Each cell caches its uniforms across frames.
 private actor SwatchRenderer {
     private var previous: FilterProfile?
-    private var cube: Data?
+    private var parameters: [CIVector]?
     func render(_ source: CGImage, profile: FilterProfile) -> CGImage? {
         guard !Task.isCancelled else { return nil }
         if profile != previous {
-            cube = Engine.table(profile)
+            parameters = Engine.uniforms(profile)
             previous = profile
         }
-        let image = Engine.render(CIImage(cgImage: source), Recipe(profile:profile), cube:cube)
+        let image = Engine.render(CIImage(cgImage: source), ColourGradeConfiguration(profile:profile), parameters:parameters)
         return Engine.context.createCGImage(image, from:image.extent)
     }
 }
@@ -32,7 +32,7 @@ private struct Swatch: View {
 struct ProfileStrip: View {
     let store: ProfileStore
     let source: CGImage?
-    @Binding var recipe: Recipe
+    @Binding var recipe: ColourGradeConfiguration
     @State private var group = ""
     @State private var draft: FilterProfile?
     @State private var deleting = false

@@ -2,7 +2,7 @@ import SwiftUI
 import CoreImage
 
 private actor DraftRenderer {
-    func render(_ source: CGImage, recipe: Recipe) -> CGImage? {
+    func render(_ source: CGImage, recipe: ColourGradeConfiguration) -> CGImage? {
         guard !Task.isCancelled else { return nil }
         let image = Engine.render(CIImage(cgImage:source),recipe)
         return Engine.context.createCGImage(image,from:image.extent)
@@ -13,7 +13,7 @@ struct Editor: View {
     @Environment(\.dismiss) private var dismiss
     let studio: Studio
     let shot: Shot
-    @State private var draft: Recipe
+    @State private var draft: ColourGradeConfiguration
     @State private var renderer = DraftRenderer()
     @State private var source: CGImage?
     @State private var sample: CGImage?

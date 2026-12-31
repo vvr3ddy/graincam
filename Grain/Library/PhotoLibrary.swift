@@ -7,8 +7,8 @@ struct Shot: Identifiable, Codable, Hashable {
     let id: UUID
     let date: Date
     let originalName: String
-    let capture: Recipe
-    var edit: Recipe
+    let capture: ColourGradeConfiguration
+    var edit: ColourGradeConfiguration
     var favourite = false
     var revision = UUID()
     var raw = false
@@ -48,7 +48,7 @@ actor PhotoLibrary {
             return try read(url)
         }.sorted { $0.date > $1.date }
     }
-    func capture(_ data: Data, recipe: Recipe, raw: Data? = nil, latitude: Double? = nil, longitude: Double? = nil) throws -> Shot {
+    func capture(_ data: Data, recipe: ColourGradeConfiguration, raw: Data? = nil, latitude: Double? = nil, longitude: Double? = nil) throws -> Shot {
         guard let source = CGImageSourceCreateWithData(data as CFData,nil) else { throw LibraryFailure.unreadable }
         let heic = CGImageSourceGetType(source) == UTType.heic.identifier as CFString
         let shot = Shot(id:UUID(),date:Date(),originalName:heic ? "original.heic":"original.jpg",capture:recipe,edit:recipe,raw:raw != nil,latitude:latitude,longitude:longitude)
@@ -61,7 +61,7 @@ actor PhotoLibrary {
     private func persist(_ shot: Shot) throws {
         try JSONEncoder().encode(shot).write(to:shot.manifest,options:.atomic)
     }
-    func commit(_ shot: Shot, recipe: Recipe) throws -> Shot {
+    func commit(_ shot: Shot, recipe: ColourGradeConfiguration) throws -> Shot {
         var current = try read(shot.manifest)
         guard current.revision == shot.revision else { throw LibraryFailure.conflict }
         current.revision = UUID()

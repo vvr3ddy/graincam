@@ -6,7 +6,7 @@ import CoreImage
     let profiles = ProfileStore()
     var sample: CGImage?
     let camera = Camera()
-    var recipe = Recipe(profile: FilterProfile.builtins[0]) {
+    var recipe = ColourGradeConfiguration(profile: FilterProfile.builtins[0]) {
         didSet { camera.queue.async { [camera, recipe] in camera.update(recipe) } }
     }
     var limits = Limits()
@@ -30,7 +30,7 @@ import CoreImage
             }
         } catch { self.error = error.localizedDescription }
     }
-    func receive(_ data: Data, recipe: Recipe) async {
+    func receive(_ data: Data, recipe: ColourGradeConfiguration) async {
         defer { busy = false }
         do {
             let shot = try await PhotoLibrary.shared.capture(data, recipe:recipe)
@@ -66,10 +66,10 @@ final class Camera: NSObject, @unchecked Sendable, AVCaptureVideoDataOutputSampl
     let video = AVCaptureVideoDataOutput()
     let photo = AVCapturePhotoOutput()
     let context = Engine.context
-    var look: Recipe?
-    var cube: Data?
-    func update(_ recipe: Recipe) {
-        if look?.profile != recipe.profile { cube = Engine.table(recipe.profile) }
+    var look: ColourGradeConfiguration?
+    var parameters: [CIVector]?
+    func update(_ recipe: ColourGradeConfiguration) {
+        if look?.profile != recipe.profile { parameters = Engine.uniforms(recipe.profile) }
         look = recipe
     }
     var device: AVCaptureDevice?
@@ -158,11 +158,11 @@ final class Camera: NSObject, @unchecked Sendable, AVCaptureVideoDataOutputSampl
             let sample = context.createCGImage(small,from:small.extent)
             Task { @MainActor [weak owner] in owner?.sample = sample }
         }
-        let processed = look.map { Engine.render(image,$0,cube:cube) } ?? image
+        let processed = look.map { Engine.render(image,$0,parameters:parameters) } ?? image
         guard let frame = context.createCGImage(processed, from: processed.extent) else { return }
         Task { @MainActor [weak owner] in owner?.frame = frame }
     }
-    var pending: Recipe?
+    var pending: ColourGradeConfiguration?
     func capture() {
         pending = look
         guard session.isRunning, !session.isInterrupted else { return fail("Camera unavailable.") }
