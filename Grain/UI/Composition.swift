@@ -8,10 +8,11 @@ struct Composition: View {
     @AppStorage("level") private var level = false
     @State private var zoom: Double?
     @State private var focusTick = 0
+    @State private var confirmTick = 0
+    @State private var lockTick = 0
     @State private var interaction = 0
     @State private var point: CGPoint?
-    @State private var beepPlayer: AVAudioPlayer?
-    @State private var beepReady = false
+    @State private var draggingExposure = false
     @State private var angle = 0.0
     @State private var motion = CMMotionManager()
     static func sensorPoint(x: CGFloat, y: CGFloat, front: Bool, angle: CGFloat) -> CGPoint {
@@ -33,61 +34,10 @@ struct Composition: View {
         let x = min(1, max(0, (crop.minX + location.x / width * crop.width) / native.width))
         let y = min(1, max(0, crop.minY + location.y / height * crop.height))
         studio.focus(Self.sensorPoint(x: x, y: y, front: l.front, angle: studio.previewAngle))
-        focusBeep()
-        withAnimation(.snappy(duration: 0.18)) { point = location }
+        if v.focusMode == .continuous { FocusAudio.play(.tap, recording: studio.recording) }
+        point = location
         focusTick += 1
         interaction += 1
-    }
-    // Short AF-confirm tick, generated in memory so no audio asset is needed.
-    // Deliberately independent of the Haptics setting and, via the playback
-    // session category below, audible even with the mute switch on.
-    private func focusBeep() {
-        guard !studio.recording else { return }
-        let frames = 3087  // 0.07 s at 44.1 kHz
-        var data = Data()
-        func tag(_ value: String) { data.append(contentsOf: value.utf8) }
-        func u32(_ value: UInt32) {
-            var little = value.littleEndian
-            data.append(Data(bytes: &little, count: 4))
-        }
-        func u16(_ value: UInt16) {
-            var little = value.littleEndian
-            data.append(Data(bytes: &little, count: 2))
-        }
-        tag("RIFF")
-        u32(UInt32(36 + frames * 2))
-        tag("WAVEfmt ")
-        u32(16)
-        u16(1)
-        u16(1)
-        u32(44100)
-        u32(88200)
-        u16(2)
-        u16(16)
-        tag("data")
-        u32(UInt32(frames * 2))
-        for index in 0..<frames {
-            let time = Double(index) / 44100
-            let envelope = exp(-time / 0.02) * min(1, time / 0.003)
-            let sample = Int16(0.3 * envelope * sin(2 * Double.pi * 1568 * time) * 32767)
-            u16(UInt16(bitPattern: sample))
-        }
-        guard let player = try? AVAudioPlayer(data: data) else { return }
-        player.volume = 0.7
-        beepPlayer = player
-        if beepReady {
-            player.play()
-        } else {
-            // Playback category ignores the mute switch. Activate asynchronously
-            // once: a first play() would otherwise synchronously activate the
-            // session on the main thread.
-            beepReady = true
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
-            DispatchQueue.global(qos: .userInitiated).async {
-                try? AVAudioSession.sharedInstance().setActive(true)
-                DispatchQueue.main.async { player.play() }
-            }
-        }
     }
     var body: some View {
         GeometryReader { geometry in
@@ -118,9 +68,19 @@ struct Composition: View {
                     if let point,
                         studio.controls.locked || !studio.controls.manualFocus || !studio.controls.manual
                     {
-                        FocusBrackets(locked: studio.controls.locked).position(point)
-                            .transition(.scale(scale: 1.25).combined(with: .opacity))
-                            .allowsHitTesting(false)
+                        let singleLocked =
+                            studio.controls.focusMode == .single && studio.readings.focusLocked
+                            && !studio.readings.focusing
+                        let isLocked = studio.controls.locked || singleLocked
+                        FocusReticle(
+                            locked: isLocked,
+                            hardLock: studio.controls.locked,
+                            focusing: !isLocked && !studio.controls.manualFocus && studio.readings.focusing
+                        )
+                        .id(focusTick)
+                        .position(point)
+                        .opacity(draggingExposure ? 0.45 : 1)
+                        .allowsHitTesting(false)
                     }
                 }.frame(width: width, height: height).contentShape(Rectangle())
                     .gesture(
@@ -132,8 +92,14 @@ struct Composition: View {
                                 {
                                     studio.controls.holdExposure = false
                                     studio.controls.locked.toggle()
-                                    if studio.controls.locked { focusBeep() }
-                                    point = studio.controls.locked ? event.location : nil
+                                    if studio.controls.locked {
+                                        FocusAudio.play(.lock, recording: studio.recording)
+                                        point = event.location
+                                        focusTick += 1
+                                        lockTick += 1
+                                    } else {
+                                        withAnimation(.easeOut(duration: 0.16)) { point = nil }
+                                    }
                                     interaction += 1
                                 } else {
                                     meter(event.location, width, height)
@@ -146,22 +112,39 @@ struct Composition: View {
                         if let point, !studio.controls.manual, !studio.controls.locked,
                             !studio.controls.holdExposure, let range = studio.limits.bias
                         {
-                            ExposureRail(studio: studio, range: range) { interaction += 1 }
-                                .position(
-                                    x: point.x > width - 100 ? point.x - 54 : point.x + 54,
-                                    y: min(height - 75, max(75, point.y)))
+                            ExposureRail(
+                                studio: studio, range: range, dragging: $draggingExposure
+                            ) { interaction += 1 }
+                            .position(
+                                x: point.x > width - 88 ? point.x - 48 : point.x + 48,
+                                y: min(height - 72, max(82, point.y)))
+                            .transition(.opacity.combined(with: .scale(scale: 0.92)))
                         }
                     }
                     .overlay(alignment: .top) {
                         if studio.controls.locked {
-                            Button("AE / AF LOCK  ×") {
+                            Button {
                                 studio.controls.locked = false
                                 studio.focus(CGPoint(x: 0.5, y: 0.5))
-                                point = nil
-                            }.font(.caption.bold()).padding(8).background(.black.opacity(0.8), in: Capsule())
-                                .padding(.top, 38)
+                                withAnimation(.easeOut(duration: 0.16)) { point = nil }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "lock.fill").foregroundStyle(Color.signal)
+                                    Text("AE/AF LOCK").tracking(0.4)
+                                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 12)
+                                .frame(height: 28)
+                                .background(.black.opacity(0.68), in: Capsule())
+                            }
+                            .padding(.top, 52)
+                            .transition(.move(edge: .top).combined(with: .opacity))
                         }
                     }
+                    .animation(.snappy(duration: 0.2), value: studio.controls.locked)
+                    .animation(.easeOut(duration: 0.18), value: draggingExposure)
                     .simultaneousGesture(
                         MagnifyGesture().onChanged { event in
                             if zoom == nil { zoom = studio.zoom }
@@ -173,23 +156,38 @@ struct Composition: View {
                     .task(id: interaction) {
                         guard point != nil, !studio.controls.locked else { return }
                         try? await Task.sleep(for: .seconds(4))
-                        if !Task.isCancelled && !studio.controls.locked {
-                            withAnimation { point = nil }
-                            studio.focus(CGPoint(x: 0.5, y: 0.5))
+                        if !Task.isCancelled && !studio.controls.locked && !draggingExposure {
+                            withAnimation(.easeOut(duration: 0.22)) { point = nil }
+                            // Keep AF-S focus locked where the user set it (focus-and-recompose).
+                            if studio.controls.focusMode != .single {
+                                studio.focus(CGPoint(x: 0.5, y: 0.5))
+                            }
                         }
                     }
                     .onChange(of: studio.lens) {
                         point = nil
                         zoom = nil
+                        draggingExposure = false
                     }
                     .onChange(of: studio.controls.locked) { _, held in
                         if !held {
-                            point = nil
+                            withAnimation(.easeOut(duration: 0.16)) { point = nil }
                             studio.focus(CGPoint(x: 0.5, y: 0.5))
                         }
                     }
+                    .onChange(of: studio.readings.focusLocked) { _, locked in
+                        if locked, point != nil, !studio.controls.locked,
+                            studio.controls.focusMode == .single
+                        {
+                            FocusAudio.play(.confirm, recording: studio.recording)
+                            confirmTick += 1
+                        }
+                    }
             }.frame(width: size.width, height: size.height)
-        }.background(.black).cameraFeedback(.impact(weight: .light), trigger: focusTick)
+        }.background(.black)
+            .cameraFeedback(.impact(flexibility: .soft, intensity: 0.55), trigger: focusTick)
+            .cameraFeedback(.impact(flexibility: .rigid, intensity: 0.65), trigger: confirmTick)
+            .cameraFeedback(.impact(flexibility: .rigid, intensity: 0.85), trigger: lockTick)
             .task(id: level && studio.ready) {
                 guard level && studio.ready && motion.isDeviceMotionAvailable else { return }
                 motion.deviceMotionUpdateInterval = 1.0 / 30
@@ -203,13 +201,104 @@ struct Composition: View {
     }
 }
 
-/// Camera-style corner brackets: neutral white while focusing, app blue once AE/AF is locked.
-private struct FocusBrackets: View {
+/// Synthesized camera-style focus tones, built once off the hot path and played
+/// on a serial background queue so AVAudioPlayer never blocks the main thread.
+private final class FocusAudio: @unchecked Sendable {
+    enum Kind { case tap, confirm, lock }
+    private static let shared = FocusAudio()
+    private let queue = DispatchQueue(label: "grain.focus-beep", qos: .userInitiated)
+    private static let sampleRate = 44100.0
+    private var ready = false
+    private var active: AVAudioPlayer?
+    private let tapData = makeWAV([(1320, 0.016, 0.0, 0.14)])
+    private let lockData = makeWAV([(1568, 0.022, 0.0, 0.16)])
+    private let confirmData = makeWAV([
+        (1976, 0.018, 0.0, 0.16),
+        (2637, 0.024, 0.036, 0.18),
+    ])
+
+    static func play(_ kind: Kind, recording: Bool) {
+        guard !recording else { return }
+        shared.enqueue(kind)
+    }
+
+    private func enqueue(_ kind: Kind) {
+        let data: Data
+        switch kind {
+        case .tap: data = tapData
+        case .confirm: data = confirmData
+        case .lock: data = lockData
+        }
+        queue.async { [self] in
+            if !ready {
+                ready = true
+                // Playback category keeps subtle AF cues audible even with mute on.
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+                try? AVAudioSession.sharedInstance().setActive(true)
+            }
+            guard let player = try? AVAudioPlayer(data: data) else { return }
+            player.volume = 0.75
+            active = player
+            player.play()
+        }
+    }
+
+    private static func makeWAV(_ notes: [(freq: Double, duration: Double, start: Double, gain: Double)])
+        -> Data
+    {
+        let totalTime = notes.map { $0.start + $0.duration }.max() ?? 0.02
+        let frames = Int(totalTime * sampleRate)
+        var data = Data(capacity: 44 + frames * 2)
+        func tag(_ value: String) { data.append(contentsOf: value.utf8) }
+        func u32(_ value: UInt32) {
+            var little = value.littleEndian
+            data.append(Data(bytes: &little, count: 4))
+        }
+        func u16(_ value: UInt16) {
+            var little = value.littleEndian
+            data.append(Data(bytes: &little, count: 2))
+        }
+        tag("RIFF")
+        u32(UInt32(36 + frames * 2))
+        tag("WAVEfmt ")
+        u32(16)
+        u16(1)
+        u16(1)
+        u32(UInt32(sampleRate))
+        u32(UInt32(sampleRate) * 2)
+        u16(2)
+        u16(16)
+        tag("data")
+        u32(UInt32(frames * 2))
+        for index in 0..<frames {
+            let t = Double(index) / sampleRate
+            var value = 0.0
+            for note in notes {
+                let local = t - note.start
+                guard local >= 0 && local < note.duration else { continue }
+                let window = sin(Double.pi * local / note.duration)
+                value += note.gain * window * sin(2 * Double.pi * note.freq * local)
+            }
+            let clamped = max(-1, min(1, value))
+            u16(UInt16(bitPattern: Int16(clamped * 32767)))
+        }
+        return data
+    }
+}
+
+/// Hairline camera corner brackets with crisp shrink-in settle, subtle dark
+/// shadow for bright-scene legibility, and color transition on focus lock.
+private struct FocusReticle: View {
     let locked: Bool
+    let hardLock: Bool
+    let focusing: Bool
+    @State private var appeared = false
+    @State private var pulsing = false
     var body: some View {
-        let inset: CGFloat = 2
-        let far: CGFloat = 52
-        let tick: CGFloat = 15
+        let size: CGFloat = 58
+        let inset: CGFloat = 1
+        let far = size - inset
+        let tick: CGFloat = 12
         let colour = locked ? Color.signal : Color.white.opacity(0.95)
         ZStack {
             Path { path in
@@ -225,50 +314,116 @@ private struct FocusBrackets: View {
                 path.move(to: .init(x: inset + tick, y: far))
                 path.addLine(to: .init(x: inset, y: far))
                 path.addLine(to: .init(x: inset, y: far - tick))
-            }.stroke(colour, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-            Circle().fill(colour).frame(width: 4, height: 4)
-        }.frame(width: 54, height: 54)
+            }
+            .stroke(colour, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+            if hardLock {
+                RoundedRectangle(cornerRadius: 4)
+                    .stroke(colour.opacity(0.55), lineWidth: 1)
+                    .frame(width: 24, height: 24)
+            }
+            Circle().fill(colour).frame(width: 3, height: 3)
+        }
+        .frame(width: size, height: size)
+        .shadow(color: .black.opacity(0.5), radius: 1.5, y: 0.5)
+        .scaleEffect(appeared ? (pulsing ? 0.94 : 1.0) : 1.32)
+        .opacity(appeared ? 1 : 0)
+        .animation(.easeOut(duration: 0.16), value: locked)
+        .onAppear {
+            withAnimation(.spring(duration: 0.24, bounce: 0.14)) { appeared = true }
+            if focusing {
+                withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) {
+                    pulsing = true
+                }
+            }
+        }
+        .onChange(of: focusing) { _, active in
+            if active {
+                withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) {
+                    pulsing = true
+                }
+            } else {
+                withAnimation(.easeOut(duration: 0.15)) { pulsing = false }
+            }
+        }
     }
 }
 
+/// Minimal floating EV track beside the reticle. Shows the numeric readout only
+/// while dragging or offset from 0 EV; double-tap to reset to 0 EV.
 private struct ExposureRail: View {
     let studio: Studio
     let range: ClosedRange<Double>
+    @Binding var dragging: Bool
     let touched: () -> Void
     @State private var initial: Double?
+    @State private var zeroTick = 0
+    private let trackHeight: CGFloat = 86
     var body: some View {
-        VStack(spacing: 2) {
-            let value = studio.controls.bias
-            Text(String(format: "%+.1f EV", value)).font(.caption2.monospacedDigit()).foregroundStyle(.yellow)
+        let value = studio.controls.bias
+        let offset = abs(value) > 0.05
+        let fraction = (value - range.lowerBound) / max(0.001, range.upperBound - range.lowerBound)
+        VStack(spacing: 4) {
+            Text(String(format: "%+.1f", value))
+                .font(.caption2.monospacedDigit().weight(.medium))
+                .foregroundStyle(offset ? Color.signal : .white)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(.black.opacity(0.55), in: Capsule())
+                .opacity(dragging || offset ? 1 : 0)
             ZStack {
-                Capsule().fill(.white.opacity(0.65)).frame(width: 1, height: 80)
-                Image(systemName: "sun.max.fill").foregroundStyle(Color.signal)
-                    .offset(y: 40 - 80 * (value - range.lowerBound) / (range.upperBound - range.lowerBound))
-            }.frame(width: 54, height: 94).contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0).onChanged { drag in
-                        if initial == nil { initial = value }
-                        studio.controls.bias = min(
-                            range.upperBound,
-                            max(range.lowerBound, (initial ?? value) - drag.translation.height / 25))
-                        touched()
-                    }.onEnded { _ in
-                        initial = nil
-                        touched()
-                    }
-                )
-                .accessibilityElement().accessibilityLabel("Exposure compensation")
-                .accessibilityAdjustableAction { direction in
-                    studio.controls.bias = min(
-                        range.upperBound,
-                        max(range.lowerBound, value + (direction == .increment ? 0.33 : -0.33)))
+                Capsule()
+                    .fill(.white.opacity(dragging ? 0.72 : 0.45))
+                    .frame(width: 1.5, height: trackHeight)
+                    .shadow(color: .black.opacity(0.55), radius: 1.5)
+                Image(systemName: "sun.max.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(offset || dragging ? Color.signal : .white)
+                    .shadow(color: .black.opacity(0.65), radius: 2)
+                    .offset(y: trackHeight / 2 - trackHeight * fraction)
+            }
+            .frame(width: 44, height: trackHeight + 22)
+            .contentShape(Rectangle())
+            .gesture(
+                TapGesture(count: 2).onEnded {
+                    studio.controls.bias = 0
+                    zeroTick += 1
                     touched()
                 }
-            Button("Reset") {
-                studio.controls.bias = 0
+            )
+            .gesture(
+                DragGesture(minimumDistance: 0).onChanged { drag in
+                    if initial == nil {
+                        initial = value
+                        dragging = true
+                    }
+                    let previous = studio.controls.bias
+                    let raw = (initial ?? value) - drag.translation.height / 32
+                    let snapped = abs(raw) < 0.07 ? 0 : raw
+                    let clamped = min(range.upperBound, max(range.lowerBound, snapped))
+                    studio.controls.bias = clamped
+                    if (previous != 0 && clamped == 0) || (previous * clamped < 0) {
+                        zeroTick += 1
+                    }
+                    touched()
+                }.onEnded { _ in
+                    initial = nil
+                    dragging = false
+                    touched()
+                }
+            )
+            .accessibilityElement()
+            .accessibilityLabel("Exposure compensation")
+            .accessibilityValue(String(format: "%+.1f EV", value))
+            .accessibilityAdjustableAction { direction in
+                studio.controls.bias = min(
+                    range.upperBound,
+                    max(range.lowerBound, value + (direction == .increment ? 0.33 : -0.33)))
                 touched()
-            }.font(.caption).frame(height: 28).foregroundStyle(.red)
-        }.padding(4).background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 12))
-            .fixedSize()
+            }
+        }
+        .opacity(dragging ? 1 : 0.85)
+        .animation(.easeOut(duration: 0.14), value: dragging)
+        .cameraFeedback(.selection, trigger: zeroTick)
+        .fixedSize()
     }
 }

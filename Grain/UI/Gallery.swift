@@ -14,7 +14,7 @@ struct PhotoImage: View {
             } else if failed {
                 Image(systemName: "exclamationmark.triangle")
             } else {
-                ProgressView()
+                Color.clear
             }
         }.task(id: url) {
             failed = false
@@ -58,7 +58,7 @@ struct Gallery: View {
         NavigationStack(path: $path) {
             ScrollView {
                 LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2,
+                    columns: [GridItem(.adaptive(minimum: 118), spacing: 2)], spacing: 2,
                     pinnedViews: [.sectionHeaders]
                 ) {
                     ForEach(grouped, id: \.key) { day, shots in
@@ -66,7 +66,7 @@ struct Gallery: View {
                             ForEach(shots) { shot in
                                 NavigationLink(value: shot.id) {
                                     Color.black.aspectRatio(1, contentMode: .fit).overlay {
-                                        PhotoImage(url: shot.developed, pixels: 420).scaledToFill()
+                                        PhotoImage(url: shot.developed, pixels: 640).scaledToFill()
                                     }.clipped().overlay(alignment: .bottomLeading) {
                                         if shot.favourite {
                                             Image(systemName: "heart.fill").font(.caption2)
@@ -178,6 +178,8 @@ struct Viewer: View {
     @State private var reveal = 0.0
     @State private var details = ""
     @State private var message: String?
+    @State private var toast: String?
+    @State private var toastToken = 0
     private var url: URL { original ? shot.original : shot.developed }
     private func clampedPan(_ candidate: CGSize, in size: CGSize) -> CGSize {
         guard imageSize.width > 0, imageSize.height > 0 else { return .zero }
@@ -189,6 +191,19 @@ struct Viewer: View {
             width: min(maxX, max(-maxX, candidate.width)),
             height: min(maxY, max(-maxY, candidate.height)))
     }
+    private func toggleDetails() {
+        withAnimation {
+            showDetails.toggle()
+            reveal = showDetails ? 1 : 0
+        }
+    }
+    private func toggleFavourite() {
+        Task {
+            do { studio.replace(try await PhotoLibrary.shared.favourite(shot)) } catch {
+                message = error.localizedDescription
+            }
+        }
+    }
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .bottom) {
@@ -196,20 +211,46 @@ struct Viewer: View {
                     .scaleEffect(zoom * (1 - 0.28 * reveal))
                     .offset(x: pan.width, y: pan.height - 20 * reveal)
                     .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
-                    .onTapGesture(count: 2) {
-                        let target = zoom == 1 ? 2.0 : 1.0
-                        withAnimation {
-                            zoom = target
-                            if target == 1 { pan = .zero }
-                        }
-                    }
+                    .simultaneousGesture(
+                        SpatialTapGesture(count: 2).onEnded { tap in
+                            if zoom > 1 {
+                                withAnimation {
+                                    zoom = 1
+                                    pan = .zero
+                                }
+                            } else {
+                                withAnimation {
+                                    zoom = 2
+                                    pan = clampedPan(
+                                        CGSize(
+                                            width: -(tap.location.x - geometry.size.width / 2) * 2,
+                                            height: -(tap.location.y - geometry.size.height / 2) * 2),
+                                        in: geometry.size)
+                                }
+                            }
+                        })
+                    .simultaneousGesture(
+                        SpatialTapGesture(count: 1).onEnded { _ in
+                            if zoom <= 1.01 { toggleDetails() }
+                        })
                     .simultaneousGesture(
                         MagnifyGesture()
                             .onChanged { value in
                                 if pinchBase == nil { pinchBase = zoom }
+                                let oldZoom = zoom
                                 zoom = min(
                                     4, max(1, (pinchBase ?? zoom) * Double(value.magnification)))
-                                pan = clampedPan(pan, in: geometry.size)
+                                if oldZoom > 0, zoom != oldZoom {
+                                    // Keep the content under the fingers stationary.
+                                    let ratio = CGFloat(zoom / oldZoom)
+                                    let fx = value.startLocation.x - geometry.size.width / 2
+                                    let fy = value.startLocation.y - geometry.size.height / 2
+                                    pan = clampedPan(
+                                        CGSize(
+                                            width: fx - (fx - pan.width) * ratio,
+                                            height: fy - (fy - pan.height) * ratio),
+                                        in: geometry.size)
+                                }
                             }.onEnded { _ in
                                 pinchBase = nil
                                 if zoom <= 1 {
@@ -219,12 +260,7 @@ struct Viewer: View {
                     )
                     .accessibilityAction(
                         named: Text(showDetails ? "Hide photo information" : "Show photo information")
-                    ) {
-                        withAnimation {
-                            showDetails.toggle()
-                            reveal = showDetails ? 1 : 0
-                        }
-                    }
+                    ) { toggleDetails() }
                 Capsule().fill(.white).frame(width: 36, height: 5)
                     .opacity(0.55 * max(0, 1 - reveal * 2)).padding(.bottom, 10)
                     .allowsHitTesting(false).accessibilityHidden(true)
@@ -265,12 +301,7 @@ struct Viewer: View {
                         }
                         HStack {
                             Icon("Favourite", shot.favourite ? "heart.fill" : "heart") {
-                                Task {
-                                    do { studio.replace(try await PhotoLibrary.shared.favourite(shot)) } catch
-                                    {
-                                        message = error.localizedDescription
-                                    }
-                                }
+                                toggleFavourite()
                             }.foregroundStyle(shot.favourite ? Color.signal : Color.white)
                             Button(original ? "Show edit" : "Original") { original.toggle() }
                             Spacer()
@@ -317,6 +348,15 @@ struct Viewer: View {
                         }
                     }
             )
+            .overlay(alignment: .top) {
+                if let toast {
+                    Label(toast, systemImage: "checkmark.circle.fill")
+                        .font(.caption.weight(.semibold)).padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.75), in: Capsule()).padding(.top, 10)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
         }.font(.caption)
             .navigationTitle(
                 showDetails
@@ -327,6 +367,25 @@ struct Viewer: View {
             .toolbar {
                 if showDetails { Button("Edit") { editing = true } }
                 Button("Save") { export(url) }.accessibilityLabel("Save to Photos")
+                Menu {
+                    Button {
+                        toggleFavourite()
+                    } label: {
+                        Label(
+                            shot.favourite ? "Remove Favourite" : "Favourite",
+                            systemImage: shot.favourite ? "heart.slash" : "heart.fill")
+                    }
+                    ShareLink(item: url) {
+                        Label("Share", systemImage: "square.and.arrow.up")
+                    }
+                    Button {
+                        editing = true
+                    } label: {
+                        Label("Edit", systemImage: "slider.horizontal.3")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }.accessibilityLabel("More actions")
             }
             .fullScreenCover(isPresented: $editing) { Editor(studio: studio, shot: shot) }
             .task { details = await PhotoLibrary.shared.details(shot) }
@@ -354,7 +413,13 @@ struct Viewer: View {
         Task {
             do {
                 try await PhotoLibrary.shared.export([url])
-                message = "Saved a copy to Photos."
+                toastToken += 1
+                let token = toastToken
+                withAnimation(.snappy) { toast = "Saved to Photos" }
+                try? await Task.sleep(for: .seconds(1.6))
+                if toastToken == token {
+                    withAnimation(.snappy) { toast = nil }
+                }
             } catch { message = error.localizedDescription }
         }
     }
@@ -387,9 +452,7 @@ private struct MovieList: View {
                         Text(message ?? "")
                     }
             } label: {
-                Label(
-                    (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate)?.formatted()
-                        ?? "Movie", systemImage: "film")
+                MovieRow(url: url)
             }.swipeActions {
                 Button("Delete", role: .destructive) { deleting = url }
             }
@@ -406,6 +469,51 @@ private struct MovieList: View {
                     } catch { message = error.localizedDescription }
                 }
             }
+    }
+}
+
+private struct MovieRow: View {
+    let url: URL
+    @State private var image: CGImage?
+    @State private var duration: String?
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Color.black
+                if let image {
+                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                } else {
+                    Image(systemName: "film").foregroundStyle(.secondary)
+                }
+            }.frame(width: 72, height: 54).clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(
+                    (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate)?.formatted()
+                        ?? "Movie")
+                if let duration {
+                    Text(duration).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            Spacer()
+        }.task(id: url) {
+            let loaded = await Task.detached(priority: .utility) { () -> (CGImage?, String?) in
+                let asset = AVURLAsset(url: url)
+                let generator = AVAssetImageGenerator(asset: asset)
+                generator.appliesPreferredTrackTransform = true
+                let frame = try? await generator.image(
+                    at: CMTime(seconds: 1, preferredTimescale: 600)
+                ).image
+                let seconds = (try? await asset.load(.duration).seconds) ?? 0
+                let label =
+                    seconds.isFinite && seconds > 0
+                    ? String(format: "%d:%02d", Int(seconds) / 60, Int(seconds) % 60) : nil
+                return (frame, label)
+            }.value
+            guard !Task.isCancelled else { return }
+            image = loaded.0
+            duration = loaded.1
+        }
     }
 }
 

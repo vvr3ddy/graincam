@@ -94,8 +94,11 @@ actor PhotoLibrary {
         return current
     }
     func delete(_ shot: Shot) throws { try FileManager.default.removeItem(at: shot.folder) }
+    private var thumbnails = [String: CGImage]()
     func thumbnail(_ url: URL, pixels: Int) throws -> CGImage {
         try Task.checkCancellation()
+        let key = url.path + "#" + String(pixels)
+        if let cached = thumbnails[key] { return cached }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
             let image = CGImageSourceCreateThumbnailAtIndex(
                 source, 0,
@@ -106,6 +109,8 @@ actor PhotoLibrary {
                     kCGImageSourceThumbnailMaxPixelSize: pixels,
                 ] as CFDictionary)
         else { throw LibraryFailure.unreadable }
+        if thumbnails.count > 300 { thumbnails.removeAll() }
+        thumbnails[key] = image
         return image
     }
     func develop(_ shot: Shot) throws {

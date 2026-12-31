@@ -30,6 +30,11 @@ import UIKit
             if !Task.isCancelled { shoot() }
         }
     }
+    func cancelCountdown() {
+        timer?.cancel()
+        countdown = 0
+        burstRemaining = 0
+    }
     #if DEBUG
         var checkSample = [UInt8]()
         var checkSource = [UInt8]()
@@ -71,15 +76,25 @@ import UIKit
         camera.queue.async { [camera] in camera.change(id) }
     }
     func focus(_ point: CGPoint, focusOnly: Bool = false) {
+        if !controls.manualFocus && !controls.locked {
+            readings.focusLocked = false
+            readings.focusing = true
+        }
         camera.queue.async { [camera, controls] in camera.apply(controls, point: point, focusOnly: focusOnly)
         }
     }
-    /// Cycles AF-C -> AF-S -> MF (skipping MF where manual focus is unsupported),
-    /// starting manual focus from the current lens position to avoid a focus jump.
+    /// Cycles AF-C -> AF-S -> MF (skipping unsupported modes), starting manual
+    /// focus from the current lens position to avoid a focus jump.
     func cycleFocusMode() {
         guard limits.canFocus, !controls.locked else { return }
-        var next = controls.focusMode.next
-        if next == .manual && !limits.manualFocus { next = .continuous }
+        var next = controls.focusMode
+        for _ in 0..<3 {
+            next = next.next
+            if next == .single && !limits.singleFocus { continue }
+            if next == .manual && !limits.manualFocus { continue }
+            break
+        }
+        guard next != controls.focusMode else { return }
         if next == .manual && readings.focus > 0 { controls.focus = readings.focus }
         controls.focusMode = next
         if next != .manual { focus(.init(x: 0.5, y: 0.5), focusOnly: true) }

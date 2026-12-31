@@ -62,8 +62,8 @@ struct Finder: View {
                     }
                 #endif
             }
-            .sheet(isPresented: $roll) {
-                Gallery(studio: studio, opening: opening).presentationDragIndicator(.visible)
+            .fullScreenCover(isPresented: $roll) {
+                Gallery(studio: studio, opening: opening)
             }
             .alert(
                 "Camera",
@@ -106,14 +106,29 @@ private struct ShootingDisplay: View {
             .overlay {
                 if studio.countdown > 0 { Text(String(studio.countdown)).font(.largeTitle.monospacedDigit()) }
             }
+            .overlay(alignment: .bottom) {
+                if showFocusSlider {
+                    FocusSlider(studio: studio)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 50)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
             .overlay(alignment: .bottomTrailing) {
                 if studio.histogram {
                     Histogram(bins: studio.bins).frame(width: 112, height: 44).padding(6).background(
                         .black.opacity(0.6)
-                    ).padding(.bottom, 50)
+                    ).padding(.bottom, showFocusSlider ? 102 : 50)
                 }
             }
+            .animation(.snappy(duration: 0.2), value: showFocusSlider)
             .font(.caption.weight(.medium)).monospacedDigit().tint(.white)
+    }
+    private var showFocusSlider: Bool {
+        studio.controls.focusMode == .manual
+            && studio.limits.manualFocus
+            && !studio.controls.locked
+            && studio.panel == nil
     }
     private var topBar: some View {
         HStack(spacing: 10) {
@@ -133,7 +148,7 @@ private struct ShootingDisplay: View {
                 Label(studio.finishing ? "Saving" : "REC", systemImage: "circle.fill").foregroundStyle(.red)
             }
             ZoomControls(studio: studio)
-        }.padding(.horizontal, 10).frame(height: 40).background(.black.opacity(0.5))
+        }.padding(.horizontal, 10).frame(height: 44).background(.black.opacity(0.5))
     }
     private var modes: some View {
         VStack(spacing: 0) {
@@ -142,7 +157,7 @@ private struct ShootingDisplay: View {
                 studio.controls.locked = false
                 studio.controls.holdExposure = false
                 studio.controls.manual = false
-            }.frame(width: 44, height: 42).accessibilityLabel("Automatic exposure")
+            }.frame(width: 48, height: 44).accessibilityLabel("Automatic exposure")
                 .foregroundStyle(!studio.controls.manual && studio.mode == .photo ? Color.signal : .white)
             if studio.limits.time != nil {
                 Button("M") {
@@ -150,7 +165,7 @@ private struct ShootingDisplay: View {
                     studio.controls.holdExposure = false
                     studio.setManualExposure(true)
                     studio.toggle(.exposure)
-                }.frame(width: 44, height: 42).accessibilityLabel("Manual exposure")
+                }.frame(width: 48, height: 44).accessibilityLabel("Manual exposure")
                     .foregroundStyle(studio.controls.manual ? Color.signal : .white)
             }
             Icon("Looks", "camera.filters") { studio.toggle(.grading) }
@@ -180,6 +195,31 @@ private struct ShootingDisplay: View {
     }
 }
 
+private struct FocusSlider: View {
+    @Bindable var studio: Studio
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("MF").font(.caption.bold()).foregroundStyle(Color.signal)
+            Image(systemName: "camera.macro").foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Slider(value: $studio.controls.focus, in: 0...1)
+                .tint(Color.signal)
+                .accessibilityLabel("Manual focus")
+            Image(systemName: "infinity").foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(String(format: "%.2f", studio.controls.focus))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.white)
+                .frame(minWidth: 34, alignment: .trailing)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .frame(maxWidth: 420)
+        .background(.black.opacity(0.68), in: Capsule())
+        .contentShape(Capsule())
+    }
+}
+
 private struct ZoomControls: View {
     let studio: Studio
     var body: some View {
@@ -189,7 +229,7 @@ private struct ZoomControls: View {
             if l.usesCrop { Image(systemName: "crop").accessibilityLabel("Digital crop") }
             ForEach(Array(l.presets.prefix(4)), id: \.self) { value in
                 Button(l.label(value)) { studio.zoom = value }
-                    .frame(minWidth: 32, minHeight: 38)
+                    .frame(minWidth: 32, minHeight: 44)
                     .foregroundStyle(abs(current - value) < 0.03 ? Color.signal : .white)
             }
             Menu {
@@ -220,7 +260,7 @@ private struct ZoomControls: View {
                 HStack(spacing: 4) {
                     Image(systemName: "camera.aperture")
                     if !l.presets.contains(where: { abs(current - $0) < 0.03 }) { Text(l.label(current)) }
-                }.frame(minWidth: 32, minHeight: 38)
+                }.frame(minWidth: 32, minHeight: 44)
             }.accessibilityLabel("Lens and zoom " + l.label(current))
         }.fixedSize()
     }
@@ -237,11 +277,31 @@ private struct CameraDeck: View {
             VStack(spacing: 6) {
                 SpeedSelector(studio: studio).frame(height: 66)
                 HStack {
-                    Button(studio.controls.focusMode.label) { studio.cycleFocusMode() }
-                        .foregroundStyle(studio.controls.focusMode == .manual ? Color.signal : .white)
-                        .accessibilityLabel("Focus mode: \(studio.controls.focusMode.label)")
-                        .accessibilityHint("Tap to cycle through AF-C, AF-S and MF.")
-                        .disabled(!studio.limits.canFocus || studio.controls.locked)
+                    let singleLocked =
+                        studio.controls.focusMode == .single && studio.readings.focusLocked
+                        && !studio.readings.focusing
+                    let focusActive = studio.controls.focusMode == .manual || singleLocked
+                    Button {
+                        studio.cycleFocusMode()
+                    } label: {
+                        HStack(spacing: 4) {
+                            if singleLocked {
+                                Circle().fill(Color.signal).frame(width: 5, height: 5)
+                            }
+                            Text(studio.controls.focusMode.label)
+                        }
+                    }
+                    .foregroundStyle(focusActive ? Color.signal : .white)
+                    .accessibilityLabel("Focus mode: \(studio.controls.focusMode.label)")
+                    .accessibilityValue(
+                        studio.controls.focusMode == .single
+                            ? (studio.readings.focusing ? "Focusing" : singleLocked ? "Locked" : "Ready")
+                            : studio.controls.focusMode == .manual
+                                ? String(format: "%.2f", studio.controls.focus)
+                                : "Continuous"
+                    )
+                    .accessibilityHint("Tap to cycle through AF-C, AF-S and MF.")
+                    .disabled(!studio.limits.canFocus || studio.controls.locked)
                     Button("AEL") { studio.controls.holdExposure.toggle() }
                         .foregroundStyle(studio.controls.holdExposure ? Color.signal : .white)
                         .disabled(
@@ -305,7 +365,7 @@ private struct CameraDeck: View {
                     VStack(spacing: 1) {
                         Image(systemName: "arrowtriangle.up.fill")
                         Text("MENU").font(.caption2)
-                    }.frame(width: 60, height: 40)
+                    }.frame(width: 60, height: 44)
                 }
                 Spacer(minLength: 0)
                 Button {
@@ -318,7 +378,7 @@ private struct CameraDeck: View {
                             ).clipShape(RoundedRectangle(cornerRadius: 5))
                         }
                         Image(systemName: "arrowtriangle.down.fill")
-                    }.frame(width: 64, height: 42)
+                    }.frame(width: 64, height: 44)
                 }.accessibilityLabel("Albums and last photograph").disabled(studio.recording)
                     .contextMenu { Button("Albums") { gallery(false) } }
             }
@@ -339,18 +399,19 @@ private struct CameraDeck: View {
                 }
             }
             Button {
-                studio.trigger()
+                if studio.countdown > 0 { studio.cancelCountdown() } else { studio.trigger() }
             } label: {
                 Circle().fill(.white).padding(4).overlay(Circle().strokeBorder(.white, lineWidth: 2))
                     .frame(width: min(64, diameter * 0.39), height: min(64, diameter * 0.39))
                     .scaleEffect(studio.busy ? 0.88 : 1).animation(.snappy, value: studio.busy)
-            }.accessibilityLabel("Take photo").disabled(!studio.ready || studio.busy || studio.countdown > 0)
+            }.accessibilityLabel(studio.countdown > 0 ? "Cancel countdown" : "Take photo")
+                .disabled(!studio.ready || studio.busy)
         }.frame(width: diameter, height: diameter)
     }
 }
 private struct DeckKey: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.frame(maxWidth: .infinity, minHeight: 38)
+        configuration.label.frame(maxWidth: .infinity, minHeight: 44)
             .background(
                 .white.opacity(configuration.isPressed ? 0.22 : 0.09), in: RoundedRectangle(cornerRadius: 7))
     }
@@ -489,7 +550,7 @@ private struct SpeedSelector: View {
             studio.controls.manual
             ? Readings.duration(time) : studio.readings.shutter.isEmpty ? "Auto" : studio.readings.shutter
         VStack(spacing: 1) {
-            Text("SHUTTER SPEED").font(.caption2).foregroundStyle(.yellow)
+            Text("SHUTTER SPEED").font(.caption2).foregroundStyle(.secondary)
             HStack(spacing: 0) {
                 stepper(-1, "Faster", "chevron.left")
                 Button {

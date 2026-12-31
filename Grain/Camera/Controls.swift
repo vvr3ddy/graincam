@@ -13,6 +13,7 @@ struct Limits {
     var focusPoint = false
     var exposurePoint = false
     var canFocus = false
+    var singleFocus = false
     var canHoldExposure = false
     var cropLimit = 1.0
     var usesCrop: Bool { zoom.lowerBound == zoom.upperBound && cropLimit > 1 }
@@ -146,6 +147,7 @@ extension Camera {
         let dimensions = photo.maxPhotoDimensions
         l.cropLimit = min(4, max(1, Double(min(dimensions.width, dimensions.height)) / 1080))
         l.canFocus = d.isFocusModeSupported(.continuousAutoFocus)
+        l.singleFocus = d.isFocusModeSupported(.autoFocus)
         l.focusPoint = d.isFocusPointOfInterestSupported && l.canFocus
         l.exposurePoint =
             d.isExposurePointOfInterestSupported && d.isExposureModeSupported(.continuousAutoExposure)
@@ -212,6 +214,10 @@ extension Camera {
                     d.exposurePointOfInterest = point
                 }
             }
+            let monitorSubject = v.focusMode == .continuous && !v.locked
+            if d.isSubjectAreaChangeMonitoringEnabled != monitorSubject {
+                d.isSubjectAreaChangeMonitoringEnabled = monitorSubject
+            }
             if v.locked && !current.locked && d.isFocusModeSupported(.locked) {
                 d.focusMode = .locked
             } else if !v.locked {
@@ -224,13 +230,13 @@ extension Camera {
                     }
                 case .single:
                     if d.isFocusModeSupported(.autoFocus),
-                        current.focusMode != .single || point != nil
+                        current.focusMode != .single || current.locked || point != nil
                     {
                         d.focusMode = .autoFocus
                     }
                 case .continuous:
                     if d.isFocusModeSupported(.continuousAutoFocus),
-                        current.focusMode != .continuous || point != nil
+                        current.focusMode != .continuous || current.locked || point != nil
                     {
                         d.focusMode = .continuousAutoFocus
                     }
@@ -330,7 +336,7 @@ struct ProPanel: View {
                                     studio.controls.focusMode = mode
                                 })
                         ) {
-                            Text("AF-S").tag(AFMode.single)
+                            Text("AF-S").tag(AFMode.single).disabled(!l.singleFocus)
                             Text("AF-C").tag(AFMode.continuous)
                             Text("MF").tag(AFMode.manual).disabled(!l.manualFocus)
                         }.pickerStyle(.segmented)

@@ -11,6 +11,8 @@ struct Readings: Equatable {
     var seconds = 0.0
     var sensitivity = 0.0
     var focus = 0.0
+    var focusing = false
+    var focusLocked = false
     init() {}
     init(_ device: AVCaptureDevice) {
         iso = String(format: "ISO %.0f", device.iso)
@@ -20,6 +22,8 @@ struct Readings: Equatable {
         seconds = device.exposureDuration.seconds
         sensitivity = Double(device.iso)
         focus = Double(device.lensPosition)
+        focusing = device.isAdjustingFocus
+        focusLocked = device.focusMode == .locked
         let horizontal = Double(device.activeFormat.videoFieldOfView)
         if horizontal > 0 && horizontal < 180 {
             focal = String(format: "≈%.0f mm", 18 * zoom / tan(horizontal * .pi / 360))

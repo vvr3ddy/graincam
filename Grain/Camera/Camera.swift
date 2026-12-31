@@ -47,6 +47,25 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
         center.addObserver(
             self, selector: #selector(pressure), name: UIApplication.didReceiveMemoryWarningNotification,
             object: nil)
+        center.addObserver(
+            self, selector: #selector(subjectChanged(_:)),
+            name: AVCaptureDevice.subjectAreaDidChangeNotification, object: nil)
+    }
+    @objc func subjectChanged(_ note: Notification) {
+        let source = note.object as? AVCaptureDevice
+        queue.async { [self] in
+            guard let d = device,
+                source === d,
+                current.focusMode == .continuous,
+                !current.locked
+            else { return }
+            let center = CGPoint(x: 0.5, y: 0.5)
+            guard
+                d.focusPointOfInterest != center
+                    || (d.exposurePointOfInterest != center && !current.manual && !current.holdExposure)
+            else { return }
+            apply(current, point: center)
+        }
     }
     @objc func pressure() {
         Engine.context.clearCaches()
