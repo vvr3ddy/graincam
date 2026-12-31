@@ -41,6 +41,15 @@ import UIKit
     var limits = Limits()
     var lens = ""
     var readings = Readings()
+    var zoom: Double {
+        get { limits.usesCrop ? recipe.crop:controls.zoom }
+        set {
+            let range = limits.adjustmentRange
+            let factor = min(range.upperBound,max(range.lowerBound,newValue))
+            if limits.usesCrop { recipe.crop = factor }
+            else { controls.zoom = factor }
+        }
+    }
     var histogram = false { didSet { refresh() } }
     func switchLens(_ id:String) {
         guard !busy, !recording, lens != id else { return }
@@ -92,6 +101,11 @@ import UIKit
     }
     func receive(_ request: CaptureRequest) async {
         #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--button-check") {
+                print("GRAIN_STILL_RECEIVED count=\(captureTick) bytes=\(request.original?.count ?? 0)")
+                busy = false
+                return
+            }
             if CameraCheck.enabled {
                 await CameraCheck.compare(request, preview: checkSample, ungraded: checkSource)
                 exit(0)

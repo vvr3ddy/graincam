@@ -32,7 +32,16 @@
         let edited = await swatches.render(nil, profile:custom)
         precondition(edited != nil && first !== edited)
         let neutral = FilterProfile(id:"identity",family:"Checks",name:"Identity",values:[:])
+            var limits = Limits()
+            limits.cropLimit = 2.8
+            precondition(limits.usesCrop && limits.presets == [1,2])
+            limits.zoom = 1...8
+            limits.stops = [2,5,10]
+            precondition(!limits.usesCrop && limits.presets == [1,2,5])
             let original = ColourGradeConfiguration(profile: neutral)
+            var cropped = original
+            cropped.crop = 2
+            precondition(cropped.bounds(CGSize(width:4000,height:3000)) == CGRect(x:1000,y:750,width:2000,height:1500))
             let source = CIImage(
                 color: CIColor(red: 0.72, green: 0.42, blue: 0.27, colorSpace: Engine.space)!
             ).cropped(to: CGRect(x: 0, y: 0, width: 192, height: 256))

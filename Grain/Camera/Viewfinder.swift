@@ -9,8 +9,15 @@ struct Viewfinder: UIViewRepresentable {
     let studio: Studio
     func makeCoordinator() -> AVCaptureEventInteraction {
         // The primary action includes Volume Down. Only secondary releases take stills.
-        AVCaptureEventInteraction(primary: { _ in }, secondary: { [weak studio] event in
+        AVCaptureEventInteraction(primary: { event in
+            #if DEBUG
+            if event.phase == .ended { print("GRAIN_PRIMARY_RELEASE") }
+            #endif
+        }, secondary: { [weak studio] event in
             guard event.phase == .ended else { return }
+            #if DEBUG
+            print("GRAIN_SECONDARY_RELEASE")
+            #endif
             Task { @MainActor in studio?.hardwareShutter() }
         })
     }

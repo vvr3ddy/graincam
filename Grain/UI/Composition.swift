@@ -84,9 +84,9 @@ struct Composition: View {
                     }
                     .simultaneousGesture(
                         MagnifyGesture().onChanged { event in
-                            if zoom == nil { zoom = studio.controls.zoom }
-                            let range = studio.limits.zoom
-                            studio.controls.zoom = min(
+                            if zoom == nil { zoom = studio.zoom }
+                            let range = studio.limits.adjustmentRange
+                            studio.zoom = min(
                                 range.upperBound, max(range.lowerBound, (zoom ?? 1) * event.magnification))
                         }.onEnded { _ in zoom = nil }
                     )

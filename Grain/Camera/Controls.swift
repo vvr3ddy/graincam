@@ -14,7 +14,9 @@ struct Limits {
     var exposurePoint = false
     var canFocus = false
     var canHoldExposure = false
-    var point: Bool { focusPoint || exposurePoint }
+    var cropLimit = 1.0
+    var usesCrop: Bool { zoom.lowerBound == zoom.upperBound && cropLimit > 1 }
+    var adjustmentRange: ClosedRange<Double> { usesCrop ? 1...cropLimit : zoom }
     var manualFocus = false
     var lock = false
     var balance = false
@@ -90,6 +92,9 @@ extension Camera {
             l.bias = Double(d.minExposureTargetBias)...Double(d.maxExposureTargetBias)
         }
         l.zoom = d.minAvailableVideoZoomFactor...d.maxAvailableVideoZoomFactor
+        // Preserve at least 1080 pixels on the short edge before any aspect crop.
+        let dimensions = photo.maxPhotoDimensions
+        l.cropLimit = min(4,max(1,Double(min(dimensions.width,dimensions.height))/1080))
         l.canFocus = d.isFocusModeSupported(.continuousAutoFocus)
         l.focusPoint = d.isFocusPointOfInterestSupported && l.canFocus
         l.exposurePoint = d.isExposurePointOfInterestSupported && d.isExposureModeSupported(.continuousAutoExposure)
@@ -126,6 +131,7 @@ extension Camera {
         initialMode = false
         Task { @MainActor [weak owner, l, values] in
             if let launchMode { owner?.mode = launchMode }
+            owner?.recipe.crop = 1
             owner?.limits = l
             if let owner, !owner.modes.contains(owner.mode) { owner.mode = .photo }
             owner?.controls = values
@@ -234,7 +240,9 @@ struct ProPanel: View {
                         dial("Tint", $studio.controls.tint, -100...100)
                     }
                 }
-                if l.zoom.upperBound > l.zoom.lowerBound { dial("Zoom", $studio.controls.zoom, l.zoom) }
+                if l.adjustmentRange.upperBound > l.adjustmentRange.lowerBound {
+                    dial(l.usesCrop ? "Crop zoom":"Zoom",Binding(get:{studio.zoom},set:{studio.zoom = $0}),l.adjustmentRange)
+                }
             }.padding()
         }.font(.caption)
     }

@@ -152,10 +152,11 @@ private struct ZoomControls:View {
     let studio:Studio
     var body:some View {
         let l = studio.limits
-        let current = studio.readings.zoom
+        let current = l.usesCrop ? studio.zoom:studio.readings.zoom
         HStack(spacing:6) {
+            if l.usesCrop { Image(systemName:"crop").accessibilityLabel("Digital crop") }
             ForEach(Array(l.presets.prefix(4)),id:\.self) { value in
-                Button(l.label(value)) { studio.controls.zoom = value }
+                Button(l.label(value)) { studio.zoom = value }
                     .frame(minWidth:32,minHeight:38)
                     .foregroundStyle(abs(current-value)<0.03 ? Color.signal:.white)
             }
@@ -168,8 +169,8 @@ private struct ZoomControls:View {
                         }.disabled(studio.recording)
                     }
                 }
-                Section("Zoom · " + l.label(l.zoom.lowerBound) + " – " + l.label(l.zoom.upperBound)) {
-                    ForEach(l.presets,id:\.self) { value in Button(l.label(value)) { studio.controls.zoom = value } }
+                Section((l.usesCrop ? "Digital crop · ":"Zoom · ") + l.label(l.adjustmentRange.lowerBound) + " – " + l.label(l.adjustmentRange.upperBound)) {
+                    ForEach(l.presets,id:\.self) { value in Button(l.label(value)) { studio.zoom = value } }
                     Button("Fine adjustment") { studio.toggle(.exposure) }
                 }
             } label: {

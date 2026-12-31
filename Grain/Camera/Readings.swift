@@ -30,13 +30,14 @@ struct Readings: Equatable {
 }
 extension Limits {
     var presets: [Double] {
-        var steps = stops + [zoom.lowerBound]
-        if stops.isEmpty {
+        let zoom = adjustmentRange
+        var steps = (usesCrop ? []:stops) + [zoom.lowerBound]
+        if stops.isEmpty || usesCrop {
             for scale in [2.0,4.0] where zoom.contains(zoom.lowerBound*scale) { steps.append(zoom.lowerBound*scale) }
         }
         return Set(steps.filter { zoom.contains($0) }).sorted()
     }
     func label(_ zoom:Double) -> String {
-        (zoom*multiplier).formatted(.number.precision(.fractionLength(0...1))) + "×"
+        (zoom*(usesCrop ? 1:multiplier)).formatted(.number.precision(.fractionLength(0...1))) + "×"
     }
 }

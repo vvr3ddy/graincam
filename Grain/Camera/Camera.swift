@@ -22,9 +22,11 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
         timer.setEventHandler { [weak self] in
             guard let self, let device = self.device else { return }
             let value = Readings(device)
+            let zoom = Double(device.minAvailableVideoZoomFactor)...Double(device.maxAvailableVideoZoomFactor)
             let flash = device.isFlashAvailable && self.photo.supportedFlashModes.contains(.on)
             Task { @MainActor [weak owner = self.owner] in
                 if owner?.readings != value { owner?.readings = value }
+                if owner?.limits.zoom != zoom { owner?.limits.zoom = zoom }
                 if owner?.limits.flash != flash { owner?.limits.flash = flash }
             }
         }

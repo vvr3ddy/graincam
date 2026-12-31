@@ -43,14 +43,17 @@ import MetalKit
         #if !targetEnvironment(simulator)
         studio.panel = .grading
         let profile = studio.recipe.profile
-        let target = min(studio.limits.zoom.upperBound,studio.limits.zoom.lowerBound*1.5)
-        studio.controls.zoom = target
-        try await wait { abs(studio.readings.zoom - target) < 0.05 }
+        print("GRAIN_CAPABILITIES front=\(studio.limits.front) zoom=\(studio.limits.zoom) lock=\(studio.limits.lock) bias=\(String(describing:studio.limits.bias))")
+        let target = min(studio.limits.adjustmentRange.upperBound,studio.limits.adjustmentRange.lowerBound*1.5)
+        studio.zoom = target
+        try await wait { abs((studio.limits.usesCrop ? studio.recipe.crop:studio.readings.zoom) - target) < 0.05 }
+        print("GRAIN_ZOOM_PASS target=\(target) crop=\(studio.limits.usesCrop)")
         studio.panel = nil
         studio.focus(.init(x:0.45,y:0.45))
         if let range = studio.limits.bias, range.contains(0.5) {
             studio.controls.bias = 0.5
             try await wait { studio.readings.bias.hasPrefix("+0.5") }
+            print("GRAIN_BIAS_PASS")
             studio.controls.bias = 0
         }
         if studio.limits.lock {
@@ -63,6 +66,7 @@ import MetalKit
                 }
             }
             precondition(locked)
+            print("GRAIN_LOCK_PASS")
             studio.controls.locked = false
         }
         if let opposite = studio.limits.opposite {
