@@ -54,6 +54,7 @@ extension Camera {
             session.addInput(old)
             fail("Unable to switch lens.")
         }
+        configurePixelFormat()
         orient()
         configureOutput()
         session.commitConfiguration()

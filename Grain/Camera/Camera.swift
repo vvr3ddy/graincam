@@ -106,7 +106,7 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
                 session.addOutput(output)
             }
             device = d
-            video.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+            configurePixelFormat()
             video.setSampleBufferDelegate(renderer, queue: renderer.queue)
             video.alwaysDiscardsLateVideoFrames = true
             orient()
@@ -116,6 +116,17 @@ final class Camera: NSObject, @unchecked Sendable, AVCapturePhotoCaptureDelegate
         guard session.isRunning else { return fail("Camera failed to start. Reopen the finder to retry.") }
         if initialMode { configure() }
         monitor()
+    }
+    /// Core Image can consume native YUV directly, avoiding a BGRA conversion in AVFoundation.
+    func configurePixelFormat() {
+        let formats = video.availableVideoPixelFormatTypes
+        let preferred = [
+            kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelFormatType_32BGRA,
+        ]
+        if let format = preferred.first(where: formats.contains) {
+            video.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: format]
+        }
     }
     func orient() {
         for output in [video as AVCaptureOutput, photo] {

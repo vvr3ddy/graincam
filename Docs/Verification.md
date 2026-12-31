@@ -34,7 +34,7 @@ xcrun devicectl device process launch --device "$DEVICE" --terminate-existing \
   --console "$BUNDLE_ID" --camera-check
 ```
 
-After 60 delivered frames the diagnostic samples the graded frame on a 24 × 32 grid and triggers a still. It decodes and grades the full-resolution photograph, prints the source dimensions and mean absolute RGB difference in 8-bit units, then exits. The diagnostic skips the library and Photos export. Remove the argument before normal use. The two frames are acquired at slightly different times. Repeat several times with a neutral look, strong channel mixing and a film look. Inspect the actual output visually as well. The grid metric can miss local clipping, texture differences and colour errors that cancel spatially.
+After 60 delivered frames the diagnostic samples the source and graded frame on a low-pass filtered 24 × 32 grid and triggers a still. It decodes and grades the full-resolution photograph, prints the source dimensions and mean absolute RGB differences in 8-bit units, including orientation comparisons, then exits. The diagnostic skips the library and Photos export. Remove the argument before normal use. The two frames are acquired at slightly different times. Repeat several times with a neutral look, strong channel mixing and a film look. Inspect the actual output visually as well. The grid metric can miss local clipping, texture differences and colour errors that cancel spatially.
 
 ## Release checklist
 
@@ -47,4 +47,15 @@ After 60 delivered frames the diagnostic samples the graded frame on a 24 × 32 
 
 ## Current verification boundary
 
-The simulator harness and unsigned generic iOS Release build passed. A signed Debug build installed on an iPhone SE (third generation) using a development-only bundle ID override. iOS rejected launch at the signing or trust check. No physical camera comparison, frame rate, RAW output, geotag or Photos export result is claimed. The selected development team must have an available identifier and matching provisioning profile.
+The simulator harness, unsigned iOS Release build and signed Debug build passed. The Debug build ran on an iPhone SE (third generation). The configured development team could not register the existing bundle ID. For the phone only, the build used the command-line override `PRODUCT_BUNDLE_IDENTIFIER=me.vvr3ddy.grain.dev` with automatic signing. Use an identifier available to your signing team.
+
+The phone passed the 67-profile render harness. AVFoundation returned 750 × 1000 video and a 3024 × 4032 still. The initial point-sampled measurement was 38.23 levels. After changing the diagnostic to low-pass both inputs before sampling, the following separate runs were recorded. The scene and lighting were uncontrolled. These observations cannot establish the cause of the first result or a calibrated colour tolerance.
+
+| Buffer | Submitted FPS over 50 intervals | Source mean absolute difference | Graded mean absolute difference |
+| --- | ---: | ---: | ---: |
+| BGRA | 27.37 | 11.24 | 12.88 |
+| BGRA | 16.38 | 1.11 | 0.70 |
+| BGRA | 26.48 | 4.12 | 4.40 |
+| Native full-range YUV | 27.37 | 13.97 | 14.79 |
+
+The low-difference BGRA run had nearly identical flipped and unflipped errors, so it carries little orientation information. In the YUV run a 180° rotation increased the error to 73.90 and mirroring increased it to 76.83. Submitted FPS measures command submission, not display presentation or sustained performance. The camera diagnostic compares the developed Core Image result before JPEG encoding. The separate synthetic check covers JPEG encoding. RAW, portrait mattes, geotags, Photos export, long-session performance and a controlled chart comparison remain unverified.

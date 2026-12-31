@@ -32,6 +32,7 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private var parameters: [CIVector]?
     #if DEBUG
         private var checkStart = 0.0
+        private var firstPTS = 0.0
     #endif
     private var tick = 0
     private var renderFailed = false
@@ -111,9 +112,16 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 Engine.guides?.apply(extent: rendered.extent, arguments: [rendered, edges, flags]) ?? rendered
         }
         #if DEBUG
-            if CameraCheck.enabled && tick == 10 { checkStart = CACurrentMediaTime() }
+            if CameraCheck.enabled && tick == 10 {
+                checkStart = CACurrentMediaTime()
+                firstPTS = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds
+            }
             if CameraCheck.enabled && tick == 60 {
                 let fps = 50 / (CACurrentMediaTime() - checkStart)
+                let elapsed = CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds - firstPTS
+                print(
+                    "GRAIN_CAMERA_SOURCE format=\(CVPixelBufferGetPixelFormatType(buffer)) elapsed=\(elapsed)"
+                )
                 print("GRAIN_CAMERA_VIDEO size=\(source.extent.size) submittedFPS=\(fps)")
                 let before = CameraCheck.sample(source.cropped(to: bounds))
                 let grid = CameraCheck.sample(rendered)

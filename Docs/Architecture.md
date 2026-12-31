@@ -16,7 +16,7 @@ Camera and LiveRenderer have unchecked Sendable conformance for AVFoundation del
 
 ## Frame path
 
-1. AVCaptureVideoDataOutput delivers rotated BGRA buffers. Core Image wraps each buffer as a CIImage. The renderer scales for the drawable and the selected center crop. AVFoundation discards late frames and a nonblocking semaphore limits outstanding GPU work to two frames.
+1. AVCaptureVideoDataOutput delivers rotated native bi-planar YUV buffers where supported, with a BGRA fallback. Core Image wraps each buffer as a CIImage. The renderer scales for the drawable and the selected center crop. AVFoundation discards late frames and a nonblocking semaphore limits outstanding GPU work to two frames.
 2. A value change in Studio.recipe submits a ColourGradeConfiguration snapshot. The renderer repacks CIVectors only when the profile changes. The capture session remains configured during grading.
 3. Engine.render builds a lazy Core Image graph. Crop, mode-specific noise reduction and monochrome precede the creative look. A cached 17³ family cube models shadow and highlight colour splits plus foliage saturation. The LUT slider mixes this stage independently.
 4. Grade.metal applies the RGB matrix, exposure in stops, temperature and tint, a six-band HSL mix with interpolated boundaries, three tonal wheels, contrast, gamma, shadow and highlight adjustments, channel and master curves, shoulder compression and output endpoints. The curve is f(x) = x + b·x·(1−x). Parameter b in [−1,1] gives a monotone curve with fixed black and white endpoints. The midpoint sits at 0.5 + b/4. Neutral wheel coordinates are zero.
