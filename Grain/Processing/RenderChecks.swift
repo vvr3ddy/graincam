@@ -13,7 +13,7 @@ enum RenderChecks {
             Engine.context.render(image,toBitmap:&bytes,rowBytes:4,bounds:CGRect(x:96,y:128,width:1,height:1),format:.RGBA8,colorSpace:Engine.space)
             return bytes
         }
-        precondition(Engine.kernel != nil)
+        precondition(Engine.kernel != nil && Engine.guides != nil)
         let reference = pixel(source)
         let identity = pixel(Engine.render(source,original))
         precondition(zip(reference,identity).allSatisfy { abs(Int($0)-Int($1)) <= 1 })
@@ -35,7 +35,7 @@ enum RenderChecks {
             let output = Engine.render(source,ColourGradeConfiguration(profile:profile))
             precondition(pixel(output)[3] == 255)
         }
-        let bytes = try Engine.context.jpegRepresentation(of:source,colorSpace:Engine.space,options:[:]).unwrap()
+        guard let bytes = Engine.context.jpegRepresentation(of:source,colorSpace:Engine.space,options:[:]) else { throw LibraryFailure.export }
         let library = PhotoLibrary.shared
         let shot = try await library.capture(bytes,recipe:restored)
         try await library.develop(shot)
@@ -50,12 +50,6 @@ enum RenderChecks {
         } catch LibraryFailure.conflict {}
         try await library.delete(revised)
         print("GRAIN_CHECKS_PASS profiles=\(FilterProfile.builtins.count) preview=\(preview) identity=\(identity)")
-    }
-}
-private extension Optional {
-    func unwrap() throws -> Wrapped {
-        guard let value = self else { throw LibraryFailure.export }
-        return value
     }
 }
 #endif

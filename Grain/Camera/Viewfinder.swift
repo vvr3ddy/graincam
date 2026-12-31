@@ -80,6 +80,15 @@ final class LiveRenderer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             let flags = CIVector(x:zebra ? 1:0,y:peaking ? 1:0)
             display = Engine.guides?.apply(extent:rendered.extent,arguments:[rendered,edges,flags]) ?? rendered
         }
+        #if DEBUG
+        if CameraCheck.enabled && tick == 60 {
+            let grid = CameraCheck.sample(rendered)
+            Task { @MainActor [weak owner] in
+                owner?.checkSample = grid
+                owner?.shoot()
+            }
+        }
+        #endif
         let placed = display.transformed(by:.init(translationX:target.width/2-rendered.extent.midX,y:target.height/2-rendered.extent.midY))
         let canvas = CGRect(origin:.zero,size:target)
         let preview = placed.composited(over:CIImage(color:.black)).cropped(to:canvas)
