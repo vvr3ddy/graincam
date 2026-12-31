@@ -18,7 +18,31 @@ import CoreImage
     var frame: CGImage?
     var error: String?
     var busy = false
-    var last: URL?
+    var shots: [Shot] = []
+    func replace(_ shot: Shot) {
+        if let index = shots.firstIndex(where: { $0.id == shot.id }) { shots[index] = shot }
+    }
+    func load() async {
+        do {
+            shots = try await PhotoLibrary.shared.list()
+            for shot in shots where !FileManager.default.fileExists(atPath:shot.developed.path) {
+                try await PhotoLibrary.shared.develop(shot)
+            }
+        } catch { self.error = error.localizedDescription }
+    }
+    func receive(_ data: Data, recipe: Recipe) async {
+        defer { busy = false }
+        do {
+            let shot = try await PhotoLibrary.shared.capture(data, recipe:recipe)
+            shots.insert(shot,at:0)
+            try await PhotoLibrary.shared.develop(shot)
+            let defaults = UserDefaults.standard
+            var copies = [URL]()
+            if defaults.bool(forKey:"original") { copies.append(shot.original) }
+            if defaults.bool(forKey:"processed") { copies.append(shot.developed) }
+            if !copies.isEmpty { try await PhotoLibrary.shared.export(copies) }
+        } catch { self.error = error.localizedDescription }
+    }
     func activate(_ active: Bool) {
         camera.queue.async { [camera, recipe] in
             camera.update(recipe)
@@ -138,7 +162,9 @@ final class Camera: NSObject, @unchecked Sendable, AVCaptureVideoDataOutputSampl
         guard let frame = context.createCGImage(processed, from: processed.extent) else { return }
         Task { @MainActor [weak owner] in owner?.frame = frame }
     }
+    var pending: Recipe?
     func capture() {
+        pending = look
         guard session.isRunning, !session.isInterrupted else { return fail("Camera unavailable.") }
         let settings = AVCapturePhotoSettings()
         if current.flash && device?.isFlashAvailable == true && photo.supportedFlashModes.contains(.on) { settings.flashMode = .on }
@@ -149,11 +175,8 @@ final class Camera: NSObject, @unchecked Sendable, AVCaptureVideoDataOutputSampl
         let data = photo.fileDataRepresentation()
         queue.async { [self] in
             guard let data else { return fail(error?.localizedDescription ?? "Capture failed.") }
-            do {
-                let url = URL.documentsDirectory.appending(path: UUID().uuidString + ".jpg")
-                try data.write(to: url, options: .atomic)
-                Task { @MainActor [weak owner] in owner?.last = url; owner?.busy = false }
-            } catch { fail(error.localizedDescription) }
+            guard let recipe = pending else { return fail("Missing capture settings.") }
+            Task { @MainActor [weak owner] in await owner?.receive(data,recipe:recipe) }
         }
     }
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {

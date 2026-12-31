@@ -1,0 +1,108 @@
+import SwiftUI
+
+struct PhotoImage: View {
+    let url: URL
+    let pixels: Int
+    @State private var image: CGImage?
+    @State private var failed = false
+    var body: some View {
+        Group {
+            if let image { Image(decorative:image,scale:1).resizable() }
+            else if failed { Image(systemName:"exclamationmark.triangle") }
+            else { ProgressView() }
+        }.task(id:url) {
+            failed = false
+            do {
+                let result = try await PhotoLibrary.shared.thumbnail(url,pixels:pixels)
+                if !Task.isCancelled { image = result }
+            } catch { failed = true }
+        }
+    }
+}
+struct Gallery: View {
+    let studio: Studio
+    @State private var favourites = false
+    @State private var path = [UUID]()
+    var body: some View {
+        NavigationStack(path:$path) {
+            ScrollView {
+                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:2),count:3),spacing:2) {
+                    ForEach(studio.shots.filter { !favourites || $0.favourite }) { shot in
+                        NavigationLink(value:shot.id) {
+                            Color.black.aspectRatio(1,contentMode:.fit).overlay {
+                                PhotoImage(url:shot.developed,pixels:420).scaledToFill()
+                            }.clipped().overlay(alignment:.bottomLeading) {
+                                if shot.favourite { Image(systemName:"heart.fill").padding(6) }
+                            }
+                        }.accessibilityLabel(shot.date.formatted())
+                    }
+                }
+            }.overlay {
+                if studio.shots.isEmpty { ContentUnavailableView("No photographs",systemImage:"camera",description:Text("Your local captures appear here.")) }
+            }.navigationTitle("Roll").toolbar {
+                Icon("Favourites", favourites ? "heart.fill":"heart") { favourites.toggle() }
+            }.navigationDestination(for:UUID.self) { id in
+                if let shot = studio.shots.first(where:{$0.id == id}) { Viewer(studio:studio,shot:shot) }
+            }
+        }
+    }
+}
+struct Viewer: View {
+    @Environment(\.dismiss) var dismiss
+    let studio: Studio
+    let shot: Shot
+    @State private var original = false
+    @State private var confirm = false
+    @State private var details = ""
+    @State private var message: String?
+    private var url: URL { original ? shot.original : shot.developed }
+    var body: some View {
+        VStack(spacing:12) {
+            PhotoImage(url:url,pixels:2560).scaledToFit().frame(maxHeight:.infinity)
+            Text(shot.date.formatted())
+            Text(details).monospacedDigit()
+            Text("Captured · " + shot.capture.profile.id)
+            if let lat = shot.latitude, let lon = shot.longitude { Text(String(format:"%.5f, %.5f",lat,lon)) }
+            HStack {
+                Icon("Favourite",shot.favourite ? "heart.fill":"heart") {
+                    Task {
+                        do { studio.replace(try await PhotoLibrary.shared.favourite(shot)) }
+                        catch { message = error.localizedDescription }
+                    }
+                }
+                Button(original ? "Show edit":"Original") { original.toggle() }
+                Spacer()
+                ShareLink(item:url)
+                Menu {
+                    Button("Save shown version to Photos") { export(url) }
+                    if shot.raw {
+                        Button("Save DNG to Photos") { export(shot.negative) }
+                        ShareLink("Share DNG",item:shot.negative)
+                    }
+                } label: { Image(systemName:"square.and.arrow.down").frame(width:44,height:44) }
+                Icon("Delete","trash") { confirm = true }
+            }.padding(.horizontal)
+        }.font(.caption).navigationTitle(original ? "Original":shot.edit.profile.family + " · " + shot.edit.profile.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { details = await PhotoLibrary.shared.details(shot) }
+        .confirmationDialog("Delete local original and edits? Photos copies are kept.",isPresented:$confirm,titleVisibility:.visible) {
+            Button("Delete from Roll",role:.destructive) {
+                Task {
+                    do {
+                        try await PhotoLibrary.shared.delete(shot)
+                        dismiss()
+                        studio.shots.removeAll { $0.id == shot.id }
+                    } catch { message = error.localizedDescription }
+                }
+            }
+        }.alert("Roll",isPresented:Binding(get:{message != nil},set:{if !$0 { message = nil }})) {
+            Button("OK") {}
+        } message: { Text(message ?? "") }
+    }
+    func export(_ url: URL) {
+        Task {
+            do { try await PhotoLibrary.shared.export([url]); message = "Saved a copy to Photos." }
+            catch { message = error.localizedDescription }
+        }
+    }
+}

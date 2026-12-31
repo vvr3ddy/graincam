@@ -72,12 +72,13 @@ struct Finder: View {
                 Circle().fill(.white).padding(5).overlay(Circle().stroke(.white, lineWidth: 2)).frame(width: 76)
             }.accessibilityLabel("Take photo").disabled(studio.busy || studio.frame == nil)
         }.onChange(of: phase == .active && page == nil, initial: true) { _, active in studio.activate(active) }
+        .task { await studio.load() }
         .alert("Camera", isPresented: Binding(get: { studio.error != nil }, set: { if !$0 { studio.error = nil } })) {
             Button("Settings") { UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!) }
             Button("Close", role: .cancel) {}
         } message: { Text(studio.error ?? "") }
         .background(Color.charcoal).sheet(item: $page) { route in
-            NavigationStack { Text(route.rawValue.capitalized) }
+            if route == .gallery { Gallery(studio:studio) } else { Text("Settings") }
         }
     }
 }
