@@ -28,7 +28,19 @@ struct Icon: View {
 
 @main struct GrainApp: App {
     var body: some Scene {
-        WindowGroup { Finder().tint(.brass).preferredColorScheme(.dark) }
+        WindowGroup {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--render-checks") {
+                ProgressView().task {
+                    do { try await RenderChecks.run() }
+                    catch { print("GRAIN_CHECKS_FAILED",error) }
+                    exit(0)
+                }
+            } else { Finder().tint(.brass).preferredColorScheme(.dark) }
+            #else
+            Finder().tint(.brass).preferredColorScheme(.dark)
+            #endif
+        }
     }
 }
 

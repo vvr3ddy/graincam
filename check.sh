@@ -1,0 +1,6 @@
+#!/bin/bash
+set -euo pipefail
+bash build.sh
+xcrun simctl install booted .build/Build/Products/Debug-iphonesimulator/Grain.app
+xcrun simctl launch --terminate-running-process --console booted studio.grain.camera --render-checks 2>&1 | tee /tmp/grain-checks.log
+grep -q GRAIN_CHECKS_PASS /tmp/grain-checks.log
